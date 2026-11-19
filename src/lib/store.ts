@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { todayKey } from './dates';
 import { deckFamilyIds, parentOf } from './deckStats';
+import { planImport, type ImportCounts, type ImportPlan } from './importExport';
 import { openRepository, type DataRepository } from './repo';
+import { sortForDisplay } from './repo/normalize';
 import { latestStamp, stampChanges } from './repo/stamp';
 import { TABLES, emptyChanges, type ChangeSet, type TableName } from './repo/types';
 import { uid } from './repo/uuid';
@@ -425,6 +427,35 @@ export function recordQuiz(deckId: Id, answers: { cardId: Id; correct: boolean }
   lastTime = Math.max(lastTime, now + answers.length - 1);
   commit((d) => ({ ...d, reviews: [...d.reviews, ...reviews], quizzes: [...d.quizzes, result] }), now);
   return result;
+}
+
+/* Import */
+
+export interface ImportResult extends ImportCounts {
+  /** Text imports: the deck the cards went to. */
+  deckId?: Id;
+}
+
+/**
+ * Adds an import in one commit. The plan is made again against the current data, since decks may
+ * have changed while the preview was open. Backup images must already be written (writeBackupImages).
+ */
+export function importData(plan: ImportPlan): ImportResult {
+  const today = todayKey();
+  const now = tick();
+  let final = plan;
+  commit((d) => {
+    final = planImport(d, plan.source, { today, now });
+    if (final.decks.length === 0 && final.cards.length === 0) return d;
+    const received = new Set(final.cards.map((c) => c.deckId));
+    const decks = [...final.decks, ...d.decks.map((deck) => (received.has(deck.id) ? { ...deck, updatedAt: now } : deck))];
+    // Backup records keep their createdAt, so put everything where a reload would show it.
+    const sorted = sortForDisplay({ ...d, decks, cards: [...d.cards, ...final.cards] });
+    return { ...d, decks: sorted.decks, cards: sorted.cards };
+  }, now);
+  // Text cards use createdAt now + i; later records must sort after them.
+  lastTime = Math.max(lastTime, now + final.cards.length);
+  return { ...final.counts, ...(final.deckId && final.cards.length > 0 && { deckId: final.deckId }) };
 }
 
 /* Notices */

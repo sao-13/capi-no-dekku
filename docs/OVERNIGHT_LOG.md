@@ -59,3 +59,10 @@ Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test 
 - `apply_migration` for `20261119000100_base_profiles` returned "declined" at the permission prompt. Nothing ran. Treated as a user decision: no retry, no workaround via `execute_sql`, migrations 2-5 not attempted.
 - So the live RLS test and Supabase advisors have NOT been run; the schema is verified only on PGlite. Moved to the morning checklist (paste via docs/SUPABASE_SETUP.md, or allow `apply_migration` and ask for it). Note before approving: migration 1 creates a `private` schema and a trigger on `auth.users` (profile row per signup).
 - Steps 5-7 continue against the fake backend (`VITE_BACKEND=fake`).
+
+## Step 3: import/export (Opus built, checker: PASS with 3 small fixes)
+- `lib/textImport.ts` (CSV/TSV/plain text, Anki "Notes in Plain Text" headers/quoting/HTML/cloze/MathJax, Quizlet custom separators, BOM/CRLF), `lib/importExport.ts` (JSON v1 backup with images as data URLs; excludes reviews, quizzes, notes, settings, timestamps, tombstones), `ImportDialog` with plain-text preview. One `importData` store commit. UI: My decks header Import + Export all (and Import in the empty state); deck page Import cards + Export deck.
+- Duplicate rule: text imports skip type + normalised front/back (+ mcq wrong answers) matches. Checker decision: backup restores keep exact ids, so two identical cards with their own ids both come back; re-import stays idempotent because matching ids are skipped.
+- Build OK, tests 75/75. Checker browser run: paste TSV + Quizlet text import, re-import adds 0, Export all -> clear -> import offline restores decks/sub deck/cards across reload, keyboard (Escape, focus return), light/dark, 390px, no console errors.
+- Skipped: Anki .apkg (needs sql.js ~1 MB WASM; newer Anki uses zstd that fflate can't read). Workaround shown in the dialog: Anki > Export > Notes in Plain Text.
+- Minor: "Keep study progress" checkbox reuses `.check` styled in Customize.css; a hand-made backup with non-UUID ids re-adds on each import.

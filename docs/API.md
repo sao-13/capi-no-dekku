@@ -167,7 +167,7 @@ downloadFile(name, blob); cardKey(card); blobToDataUrl(blob); dataUrlToBlob(url)
 
 Rules:
 - Ids: UUIDs from a backup are kept (re-import is idempotent); others get a new `uid()` through one map (`parentId`, `deckId` follow). A live deck id merges (live name and description kept); a live card id is skipped (`alreadyThere`); a card whose deck is in neither is `unreadable`; a missing parent, or a parent that is itself a sub deck, makes the deck top-level. A card id that is only a tombstone is imported and wins (new `updatedAt`/`progressUpdatedAt = now`).
-- Duplicates: key `type \0 norm(front) \0 norm(back)` (+ `\0 wrong.map(norm).join('\u0001')` for mcq), `norm` = NFC, whitespace runs to one space, trimmed; case-sensitive, markup as written. Checked against the target deck's own live cards and earlier rows of the same import. Occlusion cards dedupe by id only.
+- Duplicates: key `type \0 norm(front) \0 norm(back)` (+ `\0 wrong.map(norm).join('\u0001')` for mcq), `norm` = NFC, whitespace runs to one space, trimmed; case-sensitive, markup as written. Text imports check the target deck's own live cards and earlier rows of the same import. Backup imports check new-id cards against the deck's live cards only, so a restore keeps two identical cards that have their own ids. Occlusion cards dedupe by id only.
 - Text cards: `id: uid()`, `createdAt: now + i`, `srs: newSrs(today)`. A new deck is only created when at least one card is new.
 
 ### Backup file, version 1

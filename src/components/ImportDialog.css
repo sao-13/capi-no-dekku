@@ -1,0 +1,51 @@
+/* Only what the shared classes can't do: a scrolling preview table and short note lists. */
+
+.import-segmented {
+  flex-wrap: wrap;
+  justify-self: start;
+}
+
+.import-notes {
+  margin: 0;
+  padding-left: var(--s2);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: var(--lh-snug);
+}
+
+.import-preview {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.import-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+
+.import-preview th,
+.import-preview td {
+  padding: var(--s-half) var(--s1);
+  text-align: left;
+  vertical-align: top;
+  line-height: var(--lh-snug);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+}
+
+.import-preview thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.import-preview tbody tr:last-child td {
+  border-bottom: 0;
+}

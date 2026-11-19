@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, CopyPlus, FileUp, FolderOpen, FolderPlus, ListChecks, NotebookPen, Pencil, Play, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, CopyPlus, Download, FileUp, FolderOpen, FolderPlus, ListChecks, NotebookPen, Pencil, Play, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import { CardEditor } from '../components/CardEditor';
 import { CardSummary } from '../components/CardContent';
 import { draftFromCard, draftToInput, emptyDraft, nextDraft, validateDraft, type CardDraft } from '../lib/draft';
@@ -8,6 +8,8 @@ import { plainText } from '../lib/markup';
 import { EmptyState } from '../components/EmptyState';
 import { ConfirmDialog } from '../components/Dialog';
 import { DeckFormDialog } from '../components/DeckFormDialog';
+import { ImportDialog } from '../components/ImportDialog';
+import { exportDecks } from '../lib/importExport';
 import { deckCounts } from '../components/DeckTable';
 import { DeckTiles } from '../components/DeckTiles';
 import { addCard, createDeck, deleteCard, deleteDeck, resetCards, restoreCard, restoreSchedules, updateCard, updateDeck, useData } from '../lib/store';
@@ -32,6 +34,7 @@ function DeckPage({ deckId }: { deckId: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [addingSub, setAddingSub] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [filter, setFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CardCategory | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
@@ -126,6 +129,14 @@ function DeckPage({ deckId }: { deckId: string }) {
                 Add sub deck
               </button>
             )}
+            <button type="button" className="btn btn-quiet" onClick={() => setImporting(true)}>
+              <Upload size={16} aria-hidden="true" />
+              Import cards
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={() => void exportDecks(data, deck.id)}>
+              <Download size={16} aria-hidden="true" />
+              Export deck
+            </button>
             {summary.studied > 0 && (
               <button type="button" className="btn btn-quiet" onClick={() => setConfirmingReset(true)}>
                 <RotateCcw size={16} aria-hidden="true" />
@@ -300,6 +311,7 @@ function DeckPage({ deckId }: { deckId: string }) {
         {announcement}
       </p>
 
+      <ImportDialog open={importing} onClose={() => setImporting(false)} deckId={deck.id} />
       <DeckFormDialog
         open={editing}
         mode="edit"

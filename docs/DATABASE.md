@@ -1,6 +1,6 @@
 # Database
 
-Two stores: IndexedDB in the browser (source of truth for the app, works offline) and Supabase Postgres (backup, sync and social, signed-in users only). Full reasoning in `docs/BACKEND_PLAN.md`. Steps 1, 4 and 5 keep this file current.
+Two stores: IndexedDB in the browser (source of truth for the app, works offline) and Supabase Postgres (backup, sync and social, signed-in users only). Full reasoning in `docs/BACKEND_PLAN.md`. Current as of the end of the overnight build (steps 1-8, six migrations).
 
 ## Browser
 
@@ -11,7 +11,7 @@ Two stores: IndexedDB in the browser (source of truth for the app, works offline
 | `cards` | `id` | `deckId`, `updatedAt`, `progressUpdatedAt` | content -> `cards`, schedule -> `card_progress` |
 | `reviews` | `id` | `cardId`, `deckId`, `day` | no (summed into `daily_stats`) |
 | `quizzes` | `id` | `deckId`, `day` | no (counted into `daily_stats.quizzes`) |
-| `meta` | `key` | | no: `idMap`, `migration`, `deviceId`, `syncOwner`, `syncCursors`, `guestClaim`, `syncState`, later `profile` |
+| `meta` | `key` | | no: `idMap`, `migration`, `deviceId`, `syncOwner`, `syncCursors`, `guestClaim`, `syncState` |
 | `outbox` (version 2, step 5) | `key` (`table:recordId`) | `table` | queue |
 
 Every record: `id` (UUID), `createdAt`, `updatedAt`, `deletedAt` (epoch ms or null). Cards also have `progressUpdatedAt`.
@@ -26,7 +26,7 @@ As built in step 1 (`src/lib/repo/`):
 - Migration verify, every run: every legacy id stored (a tombstone counts), stored rows per table >= legacy rows, and each stored record equals its normalized legacy source or is newer (cards per group: content by `updatedAt`, schedule by `progressUpdatedAt`), so a bad copy is never accepted on a later boot. First run only: live rows >= legacy rows and the loaded data equals the legacy data in display order (re-runs follow a rollback, where records edited or deleted in IndexedDB rightly differ).
 
 ### localStorage (unchanged keys)
-`margin:settings` (read by the inline script before paint, so it stays here), `margin:notes`, `margin:notebook:open`, `margin:notebook:<deckId|all>`, `margin:pomodoro`, `margin:pomodoro:last`, `margin:studio:cards-side`, `margin:studio:split`, `margin:keys` (unused). New: `margin:storage` (backend flag, step 1: `{"backend":"idb","schema":1,"migratedAt":ms}`, `{"backend":"legacy"}` rollback pin, or missing before migration). Frozen after migration: `margin:data:v1` (never written while the flag is `idb`, even when IndexedDB fails to open on a later visit: the app then shows that copy read-only with the "blocking storage" notice).
+`margin:settings` (read by the inline script before paint, so it stays here), `margin:notes`, `margin:notebook:open`, `margin:notebook:<deckId|all>`, `margin:pomodoro`, `margin:pomodoro:last`, `margin:studio:cards-side`, `margin:studio:split`, `margin:keys` (unused). Legacy, read only when `margin:settings` is missing: `margin:theme` (theme from before Customizations). New: `margin:storage` (backend flag, step 1: `{"backend":"idb","schema":1,"migratedAt":ms}`, `{"backend":"legacy"}` rollback pin, or missing before migration). Frozen after migration: `margin:data:v1` (never written while the flag is `idb`, even when IndexedDB fails to open on a later visit: the app then shows that copy read-only with the "blocking storage" notice).
 
 ### localStorage, accounts (step 6)
 - `margin:profile`: `{ "displayName": string }`, the guest profile (synchronous so the name renders on first paint; overrides the plan's `meta.profile` in Dexie). Missing or unreadable means no name, shown as "Learner". After sign-in it holds the account's name.
@@ -40,6 +40,9 @@ Signing out removes `margin:account` and the supabase session only. Decks, the o
 - `margin:social:cache`: `{ "v": 1, "userId": uuid, "savedAt": ms, "profile": MyProfile, "friends": FriendRow[] }`, written after each successful load of the profile and friends list. Only accepted friends and pending requests (names, usernames and allowed stats); no blocked rows, circles, shares or tokens other than the own friend code. Read only when `userId` is the signed-in person; removed on sign-out or a switch to another account.
 - `margin:social:pending`: `{ "kind": "friend" | "circle" | "share", "value": string, "savedAt": ms }`, a link a guest opened before signing in. Expires after 24 hours; removed once used or dismissed.
 - DEV fake mode only: `margin:fake-social` (the FakeSocialServer's profiles, friendships, circles, shares and reports).
+
+### Cross-tab channels (not storage)
+`BroadcastChannel('margin:data')`: the store's "changed" message after each IndexedDB write. `navigator.locks` `margin:sync` (one syncing tab at a time) and `BroadcastChannel('margin:sync')` (sync status mirrored to other tabs).
 
 ### IndexedDB `margin-images`
 Occlusion image blobs and `wallpaper:custom`. Local only.

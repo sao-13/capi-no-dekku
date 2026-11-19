@@ -67,7 +67,7 @@ Only the project URL and the public publishable (anon) key go here. The app neve
 
 ## 5. Checklist
 
-- [ ] Five migrations applied in order without errors
+- [ ] Six migrations applied in order without errors
 - [ ] `rls_policies.sql` returns `ALL RLS TESTS PASSED`
 - [ ] Database > Advisors (security) shows no "RLS disabled" or "function search_path mutable" findings for these tables and functions. Expect informational notes about security definer functions in `public`: they are intentional (see `docs/SECURITY.md`).
 - [ ] Magic link sign-in works from the app origin

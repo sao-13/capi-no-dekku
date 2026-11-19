@@ -1,6 +1,6 @@
 # Capi's Deck (カピのデッキ)
 
-Flashcard study web app, Gizmo-inspired but original. Japanese cutesy retro-pixel look, a capybara pet (Capi) that roams the page, and spaced repetition. No backend: all data lives in the browser. (Package name is still `margin`, and storage keys are prefixed `margin:`. Don't rename them, since that would wipe users' data.)
+Flashcard study web app, Gizmo-inspired but original. Japanese cutesy retro-pixel look, a capybara pet (Capi) that roams the page, and spaced repetition. Offline-first: all data lives in the browser; signed-in users also sync to Supabase. (Package name is still `margin`, and storage keys are prefixed `margin:`. Don't rename them, since that would wipe users' data.)
 
 ## Stack
 Vite 8, React 19, TypeScript 7, react-router-dom 7, plain CSS with variables (no Tailwind, no UI kit), lucide-react icons. KaTeX (math), pdfjs-dist (PDF viewer), docx-preview (Word viewer), fflate (zip), fontsource fonts. State uses `useSyncExternalStore` stores in `src/lib`, not Redux or context.
@@ -8,13 +8,14 @@ Vite 8, React 19, TypeScript 7, react-router-dom 7, plain CSS with variables (no
 ## Run
 - `npm run dev` serves http://localhost:5173 (strict port, so stop any old server first)
 - `npm run build` runs `tsc --noEmit` then `vite build`. Run it before calling work done.
+- `npm test` runs vitest (Node, `fake-indexeddb`). Run it from PowerShell: under Git Bash's `/c/` path vitest finds no suites.
 - `npm run typecheck`, `npm run preview` (port 4173)
 - Wallpapers: `python -I scripts/make_wallpapers.py public/wallpapers [scene...]` (pure stdlib, regenerates the 384x216 PNGs)
 - Share image: `chrome.exe --headless=new --hide-scrollbars --allow-file-access-from-files --window-size=1200,630 --virtual-time-budget=4000 --screenshot=C:/rea_repo_works/public/og.png file:///C:/rea_repo_works/scripts/og-image.html` (pixel scene drawn on a canvas; the favicon `public/favicon.svg` is a 24x24 Capi sitting under a lightbulb)
 - Git repo (GitHub `sao-13/capi-no-dekku`, branch `main`). Windows 11, PowerShell or Git Bash.
 
 ## Layout
-- `src/pages/` one route each: Today (home), Decks ("My decks": deck tiles), DeckDetail, Study, Quiz, Studio (file viewer + card maker), Progress, Friends (placeholder), Customize, NotFound
+- `src/pages/` one route each: Today (home), Decks ("My decks": deck tiles), DeckDetail, Study, Quiz, Studio (file viewer + card maker), Progress, Friends (friend code, requests, circles, share links), SharedDeck, Customize, NotFound
 - `src/components/` UI pieces, each with a sibling `.css`. Notables are Layout (sidebar, mobile tab bar, mounts Capi/Pomodoro host/popups; the 2rem wordmark has "capiのデッキ" on its own line in the sidebar and inline in the phone top bar, and `.side-link:hover` slides 4px right on an `--accent-wash` background, no slide with reduced motion or No fluff), DeckTiles, FocusLayout (study and quiz: no sidebar, top bar or tab bar, just the wallpaper, `StorageNotice` and the same hosts; `main.stage.is-solo`, and `:root:has(.stage.is-solo)` zeroes `--sidebar-w`), SessionBar, StickyNotes, Capi, CardEditor, Pomodoro, DocViewer, Heatmap. Both layouts use `lib/useRouteFocus.ts` (scroll to top and focus `<main>` on navigation, not on first load)
 - `src/lib/` logic and stores, no JSX
 - `src/content/messages.ts` user-editable pop-up and Capi speech lines
@@ -45,8 +46,19 @@ Vite 8, React 19, TypeScript 7, react-router-dom 7, plain CSS with variables (no
 - Settings and theming: `lib/settings.ts`, `pages/Customize.tsx`. Themes are light, dark, midnight and system. Fonts are storybook, arcade, soft and plain (a saved 'pixel' choice from before falls back to arcade). There are 8 wallpapers plus none or custom (custom image in IndexedDB via `lib/images.ts`). The panel see-through slider (`settings.panelOpacity`, 0 glass, 50 default, 100 solid) sets `--panel-t`, and `tokens.css` derives `--panel`, `--panel-blur` and `--panel-muted` from it.
 - No fluff mode: `settings.noFluff` hides wallpapers, Capi, pop-ups, EXP, doodles and the ding, and switches to the plain font. `styles/nofluff.css` plus `fluffOn()` guards. It overrides settings without destroying them.
 
+## Backend and offline (overnight branch)
+- `VITE_BACKEND=fake|supabase` (default `fake`), read only in `lib/backend.ts`; `.env.local` holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (publishable key only, never print it). supabase-js loads by dynamic import only in supabase mode; fake sign-in and fake social run only in `npm run dev`. Guests never touch the network and no study screen waits on it.
+- Data layer: `lib/repo/` (Dexie `margin-data`, migration from `margin:data:v1` with rollback via `setStorageBackend('legacy')`, LWW `mergeRecord`, stamping, tombstone stubs). Other tabs reload on `BroadcastChannel('margin:data')`.
+- Sync: `lib/sync/` (outbox written in the record's transaction once `meta.syncOwner` is set, push via `sync_push`, pull by `server_updated_at` cursor, LWW per content/schedule, backoff, `daily_stats` per device, one guest-history claim). `RemoteStore` with `SupabaseRemote` and `FakeRemote`. Reviews never leave the browser.
+- Auth: `lib/auth.ts`, `lib/authClients.ts` (email magic link, PKCE, to the site root), `lib/profile.ts` (guest name). UI: `AccountSection` (first on Customize), `SyncStatus` (sidebar foot, phone top bar, never in FocusLayout), `SignInGate` ("Sign in to use this").
+- Social: `lib/social/` (`SocialApi`, `SupabaseSocial`, `FakeSocial`), `lib/nameFilter.ts` (mirrors the SQL word list; a test checks it), `pages/Friends.tsx`, `pages/SharedDeck.tsx` (`/share/:token`), `FriendRow`, `CircleCard`, `ShareDeckDialog`, `ReportDialog`. Online and signed-in only; offline shows the cached list read-only.
+- PWA: vite-plugin-pwa in `vite.config.ts` (no service worker in dev), `components/PwaUpdates.tsx` (update toast), per-route titles in `lib/documentTitle.ts` and `lib/useRouteTitle.ts`, icons from `scripts/make_icons.py`.
+- Import/export: `lib/importExport.ts` (JSON backup v1), `lib/textImport.ts` (CSV/TSV/plain text, Anki plain-text and Quizlet), `ImportDialog`.
+- Server: `supabase/migrations/` (forward-only, never drop or delete user data), `supabase/tests/rls_policies.sql` (runs in a rolled-back transaction). RLS on every table, nothing granted to `anon`, social writes only through RPCs, definer functions with `search_path = ''`. Never use the service_role key.
+- Docs: `docs/BACKEND_PLAN.md`, `docs/DATABASE.md` (tables and storage keys), `docs/API.md` (interfaces and RPCs), `docs/SECURITY.md` (rules every change follows), `docs/SUPABASE_SETUP.md`, `docs/OVERNIGHT_REPORT.md`.
+
 ## Storage keys
-localStorage: `margin:data:v1` (frozen once migrated to IndexedDB; still used under the `legacy` rollback pin), `margin:storage` (backend flag: `idb`, `legacy`, or missing before migration), `margin:settings`, `margin:notes` (card notes, `{ [cardId]: text }`), `margin:pomodoro`, `margin:pomodoro:last`, `margin:notebook:open` (sticky notes open), `margin:notebook:<deckId|all>` (deck notes), `margin:studio:cards-side`, `margin:studio:split`. `margin:keys` is a leftover from the removed hint keys. IndexedDB `margin-data` (Dexie: decks, cards, reviews, quizzes, meta) holds the decks; `margin-images` holds occlusion images and `wallpaper:custom`.
+localStorage: `margin:data:v1` (frozen once migrated to IndexedDB; still used under the `legacy` rollback pin), `margin:storage` (backend flag: `idb`, `legacy`, or missing before migration), `margin:settings`, `margin:notes` (card notes, `{ [cardId]: text }`), `margin:pomodoro`, `margin:pomodoro:last`, `margin:notebook:open` (sticky notes open), `margin:notebook:<deckId|all>` (deck notes), `margin:studio:cards-side`, `margin:studio:split`, `margin:profile` (guest or account display name), `margin:account` (`{ userId, email }` cache of the signed-in person, removed at sign-out), `margin:social:cache` (own profile and friends list for offline, removed at sign-out), `margin:social:pending` (invite or share link a guest opened, 24 hours). supabase-js keeps its session in `sb-<ref>-auth-token` (supabase mode only). DEV fake mode only: `margin:fake-remote`, `margin:fake-session`, `margin:fake-social`. `margin:keys` is a leftover from the removed hint keys; `margin:theme` is read only when `margin:settings` is missing. IndexedDB `margin-data` (Dexie): `decks`, `cards`, `reviews`, `quizzes`, `meta` (`idMap`, `migration`, `deviceId`, `syncOwner`, `syncCursors`, `guestClaim`, `syncState`) and `outbox` (version 2); `margin-images` holds occlusion images and `wallpaper:custom`. Details in `docs/DATABASE.md`.
 
 ## Conventions
 - Colours, fonts and spacing come only from CSS variables in `tokens.css`. All text must keep at least 4.5:1 contrast in every theme, so check new colours. `--note-bar` and `--note-bar-ink` (sticky note title bar) and `--deck-1`..`--deck-8` (deck tile bands, no text on them) are defined per theme.
@@ -62,4 +74,4 @@ localStorage: `margin:data:v1` (frozen once migrated to IndexedDB; still used un
 Drive headless Chrome on port 9223 over CDP (the visible window stalls on mouse input). Check each change in the browser and look for console errors, not just `tsc`.
 
 ## Not built yet
-Accounts, friends and leaderboard (plan: Supabase Auth + Postgres with Row Level Security, with guest mode kept and EXP computed server-side). Also export/backup, Anki import, and Capi's room (clicker, squishies).
+Leaderboard, Anki `.apkg` import (plain-text Anki exports work), and Capi's room (clicker, squishies). Accounts, sync, friends, circles, share links and export/backup are built on the overnight branch; the Supabase migrations still have to be applied (`docs/SUPABASE_SETUP.md`).

@@ -100,3 +100,8 @@ Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test 
 - Pre-existing, not from this branch: `.mcp.json` (committed on main in e3acf71, not pushed) contains the real Supabase project ref. Remove it before pushing main.
 - Clean: RLS on every table, `search_path=''` on every definer function, nothing granted to anon; `sync_push` can't overwrite another user's rows; full-history secret scan clean; `dist` and `.env.local` never committed; magic link always returns to the site root; imports get fresh ids and render as text.
 - Results: PGlite harness "ALL RLS TESTS PASSED" (no rows left), build OK, tests 237/237. Offline run (a leftover supabase-mode dist from the step 6 check): online load, then offline reload, create deck + card, study, export, reload all worked; no requests off localhost.
+
+## Finish
+- docs/OVERNIGHT_REPORT.md written; DATABASE.md, SECURITY.md, API.md, SUPABASE_SETUP.md refreshed (six migrations, all storage keys, PWA section).
+- CLAUDE.md: added a "Backend and offline" section, `npm test` run line, refreshed Storage keys and Not built yet, intro and Friends lines. Committed against the HEAD version only; the other session's uncommitted CLAUDE.md lines (Pomodoro timer window, favicon) were kept in the working copy and NOT committed.
+- Verified the committed HEAD in a clean detached worktree (without the other session's edits): build OK, 237/237 tests.

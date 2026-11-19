@@ -17,7 +17,7 @@ Many learners are under 18. Collect the least that makes the feature work.
 - Guests send nothing to any server. `VITE_BACKEND=fake` (default) makes no network calls.
 
 ## Row Level Security
-- RLS is enabled on **every** table in `public`, including join and log tables. A table without RLS fails review.
+- RLS is enabled on **every** table in `public` and `private` (`private.blocked_words`, `private.friend_request_log`), including join and log tables. A table without RLS fails review.
 - Policies target `to authenticated` and compare against `(select auth.uid())`. Nothing is granted to `anon`.
 - Users read and write only their own rows (`user_id = (select auth.uid())`), with `with check` on insert and update.
 - Social tables (`friendships`, `circles`, `circle_members`, `deck_shares`, `reports`, `daily_stats`, `guest_claims`) have **no** direct insert/update/delete privileges for clients. All writes go through RPC functions.
@@ -75,7 +75,7 @@ Server values (enforced by CHECK constraints and RPCs):
 - A failed token refresh (offline) never signs anyone out; only an explicit `SIGNED_OUT` event or no stored session does.
 - What is sent at sign-up: the email (to Supabase Auth) and, only if the guest has set one, the display name as `display_name` metadata, once. Guests send nothing; their name never leaves the browser before sign-in. No other metadata.
 - The default build (`VITE_BACKEND` unset) has no working sign-in: the fake auth client runs only in `npm run dev`, and supabase-js is loaded only in supabase mode. Emails and tokens are never logged.
-- New localStorage keys: `margin:profile`, `margin:account`, DEV fake only `margin:fake-remote` and `margin:fake-session`, plus supabase-js's `sb-<ref>-auth-token` (and its code verifier) in supabase mode. See `docs/DATABASE.md`.
+- New localStorage keys: `margin:profile`, `margin:account`, DEV fake only `margin:fake-remote`, `margin:fake-session` and (step 7) `margin:fake-social`, plus supabase-js's `sb-<ref>-auth-token` (and its code verifier) in supabase mode. See `docs/DATABASE.md`.
 
 ## Social (step 7)
 - Online only and signed-in only. Guests and builds without accounts make no social calls; the default build has no social API at all (the fake one runs only in `npm run dev`), and supabase-js still loads only in supabase mode.

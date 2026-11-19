@@ -42,7 +42,7 @@ configureFakeRemote(server: FakeServer): void        // fake backend for every a
 configureSyncEnv(env: Partial<SyncEnv>): void        // tests: now, random, isOnline, isVisible, withLock, timers, event targets, announce
 whenSyncIdle(): Promise<void>                        // tests
 ```
-Without a `setSyncAccount` call nothing runs and supabase-js is never loaded. With the localStorage repository, or the supabase backend without both env values, the state is `off`. The remote is made lazily: `fake` -> `FakeServer.as(userId)`; `supabase` -> `new SupabaseRemote(await getSupabase())`.
+One tab syncs at a time (`navigator.locks` `margin:sync`); status is mirrored to other tabs on `BroadcastChannel('margin:sync')`. Without a `setSyncAccount` call nothing runs and supabase-js is never loaded. With the localStorage repository, or the supabase backend without both env values, the state is `off`. The remote is made lazily: `fake` -> `FakeServer.as(userId)`; `supabase` -> `new SupabaseRemote(await getSupabase())`.
 
 Store additions: `onSaved(listener): () => void` (after each successful IndexedDB write that stored something), `announceExternalChange(): Promise<void>` (`reloadFromRepo()`, then `{ type: 'changed' }` on `margin:data`), and `getRepository(): DataRepository | null` (read-only; sync must use the store's own IndexedDB connection and must know when the store fell back to localStorage). `WriteResult` gained an optional `stored` count.
 
@@ -319,6 +319,9 @@ Rules:
   "images": { "<imageId>": "data:image/png;base64,..." } }
 ```
 Left out on purpose: `updatedAt`, `progressUpdatedAt`, `deletedAt`, tombstones, reviews, quizzes, notes, settings. File name `capis-deck[-<slug>]-YYYY-MM-DD.json`. Import checks: file up to 50 MB; `format` must match and `version` <= 1; deck name 1-200 after trim, description <= 2000; card type one of six, front/back <= 20000, mcq `wrong` exactly 3 strings <= 2000, occlusion shape checked; a bad `srs` resets to new; images must be `data:image/(png|jpeg|webp|gif);base64,` and <= 10 MB. Bad records and images are skipped and counted, never fatal; unknown fields are dropped.
+
+## PWA (step 2)
+`vite.config.ts` (vite-plugin-pwa: manifest, precache, SPA navigation fallback; no service worker in dev; the `supabase-[hash].js` chunk is precached only when `VITE_BACKEND=supabase`), `components/PwaUpdates.tsx` (`useRegisterSW`: update toast with Reload, first-install toast), `lib/documentTitle.ts` (`pageTitle(part?)`, `setRouteTitle`, `setTimerTitle`; the Pomodoro title wins while running) and `lib/useRouteTitle.ts` (per-route titles). Icons come from `public/favicon.svg` via `scripts/make_icons.py`.
 
 ## Environment
 `VITE_BACKEND=fake|supabase` (default `fake`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Read in one place, `src/lib/backend.ts`: `BACKEND`, `backendConfig(env)` (pure) and `getSupabase(config?)`, which dynamically imports supabase-js and creates one client (`flowType: 'pkce'`, `persistSession`, `autoRefreshToken`, `detectSessionInUrl`) only when the backend is `supabase` and both values are non-empty, else resolves `null`. Types in `src/env.d.ts`.

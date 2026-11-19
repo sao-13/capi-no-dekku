@@ -1,6 +1,6 @@
 # Overnight log: backend foundation
 
-Roles: Fable 5.2 is the orchestrator and checker (writes BACKEND_PLAN.md, the brief for every step, and the PASS/FAIL check of every step). Opus 5.5 builds every step from Fable's brief. The main Claude Code session (Opus 5.5) only dispatches: it runs build/tests, scans for secrets, commits and appends to this log. No agent pushes; nothing touches `main`.
+Roles: planner/checker agents (launched with `model: fable`, intended as Fable 5.2) wrote BACKEND_PLAN.md, the brief for every step, and the PASS/FAIL check of every step; separate Opus 5.5 agents built every step from those briefs. Caveat: rate-limit errors for the `fable` agents reported `claude-opus-5-5` as the model sent to the API, so the planner/checker roles most likely ran on Opus 5.5 (see Incidents). Where this log or a commit message says "Fable", read "the planner/checker agent". The main Claude Code session (Opus 5.5) only dispatches: it runs build/tests, scans for secrets, commits and appends to this log. No agent pushes; nothing touches `main`.
 
 Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test project only (the one in `.env.local`); migrations are applied via the Supabase MCP and logged below. Project refs and keys are never written to this repo.
 
@@ -105,3 +105,4 @@ Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test 
 - docs/OVERNIGHT_REPORT.md written; DATABASE.md, SECURITY.md, API.md, SUPABASE_SETUP.md refreshed (six migrations, all storage keys, PWA section).
 - CLAUDE.md: added a "Backend and offline" section, `npm test` run line, refreshed Storage keys and Not built yet, intro and Friends lines. Committed against the HEAD version only; the other session's uncommitted CLAUDE.md lines (Pomodoro timer window, favicon) were kept in the working copy and NOT committed.
 - Verified the committed HEAD in a clean detached worktree (without the other session's edits): build OK, 237/237 tests.
+- Final offline check on the finished branch (HEAD a0a83a6, clean detached worktree, default fake build, fresh Chrome profile): 78 precache entries; service worker controls the page; created a deck + 2 cards through the UI; offline reload renders; offline `/decks/<id>/study` flip + grade, still "1 studied" after reload; `/friends` shows only the two old strings; no Share button; no requests off localhost; no console errors. This replaces the step 8 offline run, which had used a leftover pre-step-7 supabase-mode build.

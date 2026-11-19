@@ -8,11 +8,11 @@ Branch `overnight/backend-foundation`, 8 steps committed, nothing pushed, `main`
 | 1 Data layer | Decks, cards, reviews and quizzes move to IndexedDB (UUID ids, soft delete). Your old data is copied once, checked, then flagged; the old key is never changed, and there is a rollback. Two open tabs stay in step. | 36 | Old data copied exactly, rollback works, two tabs don't overwrite each other |
 | 2 PWA | Installable app, works offline, "new version" toast, a title per page. Icons scaled from the favicon. | 42 | Offline reload, offline study, 10 page titles |
 | 3 Import/export | JSON backup of everything; CSV/TSV/plain text import (Anki "Notes in Plain Text", Quizlet copied text); duplicates skipped. | 75 | Export, clear, import offline; re-import adds 0 |
-| 4 Supabase schema | 5 migrations plus a policy test file. RLS on every table; server-side streak/level/EXP; caps on daily numbers. | (SQL) | Verified on PGlite only (see below) |
+| 4 Supabase schema | 5 migrations (a 6th added in step 8) plus a policy test file. RLS on every table; server-side streak/level/EXP; caps on daily numbers. | (SQL) | Verified on PGlite only (see below) |
 | 5 Sync | Outbox, push/pull, last-write-wins, deletes, retries with backoff, FakeRemote for tests. | 107 | Fake build loads, guest sends nothing |
 | 6 Auth and guest | Guest name, email magic-link sign-in, guest data claimed on first sign-in, sign-out keeps data, small sync indicator. | 132 | Fake sign-in/out, 390px, light/dark |
 | 7 Social | Friends page: friend code, invite link, optional username search, requests, block, stats by privacy toggles, circles, share-a-deck links, reports, name filter. | 237 | Two fake users end to end, offline notice, 390px, light/dark |
-| 8 Review | Fresh security review. Fixed a friend-request rate-limit bypass (new migration 6). | 237 | Offline create, study and export in a supabase-mode build |
+| 8 Review | Fresh security review. Fixed a friend-request rate-limit bypass (new migration 6). | 237 | Final check on a clean copy of the finished branch (default build): online load, then offline reload, create a deck, study it straight from `/decks/<id>/study`, still studied after reload; Friends shows the old text; no outside requests, no console errors |
 
 Every step: `npm run build` passed and all tests passed before commit.
 
@@ -21,7 +21,7 @@ Every step: `npm run build` passed and all tests passed before commit.
 - **Migrations not applied to your test project**: the `apply_migration` permission prompt was declined, so I treated that as your decision. The live RLS test and the Supabase security advisor have **not** run. The schema is verified on PGlite (local Postgres 16) only.
 
 ## Model-routing caveat
-Agents launched as "Fable 5.2" reported `claude-opus-5-5` as the model sent to the API (seen in a rate-limit error). So the planner and checker roles probably ran on Opus 5.5. Builders and checkers were still separate agents.
+Agents launched as "Fable 5.2" reported `claude-opus-5-5` as the model sent to the API (seen in a rate-limit error). So the planner and checker roles probably ran on Opus 5.5. Builders and checkers were still separate agents. Two commit messages (622b29b, 277d8b5) say "(Fable)"; history was not rewritten, so read that as "planner/checker agent".
 
 ## Decisions made
 - The store stays synchronous: data loads from IndexedDB before first paint, writes go through in the background.
@@ -61,5 +61,5 @@ Agents launched as "Fable 5.2" reported `claude-opus-5-5` as the model sent to t
    - Magic-link sign-in on http://localhost:5173.
    - Two browsers or devices on one account: edits and deletes sync both ways.
    - Two accounts: friend request, accept, stats, circles, share a deck.
-9. Decide what to do with the uncommitted Pomodoro/PomoClock, favicon/icons, Today.tsx and CLAUDE.md edits from your other session (never part of these commits).
+9. Decide what to do with the uncommitted Pomodoro/PomoClock, favicon/icons, Today.tsx and CLAUDE.md edits from your other session (never part of these commits). That session shares this folder, so it is now on `overnight/backend-foundation`, not `main`: if it commits, the commit lands on this branch. Stash or move that work to its own branch first if you want it separate.
 10. Push only when ready (and after removing `.mcp.json`).

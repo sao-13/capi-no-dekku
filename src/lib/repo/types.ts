@@ -8,7 +8,8 @@ export interface ChangeSet {
   quizzes: QuizResult[];
 }
 
-export type WriteResult = { ok: true } | { ok: false; reason: 'quota' | 'unavailable' };
+/** `stored`: records that won the merge (IndexedDB only). */
+export type WriteResult = { ok: true; stored?: number } | { ok: false; reason: 'quota' | 'unavailable' };
 
 export interface DataRepository {
   readonly kind: 'idb' | 'localStorage';

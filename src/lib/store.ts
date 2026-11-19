@@ -62,6 +62,17 @@ const TAB_ID = uid();
 const CHANNEL = 'margin:data';
 let channel: BroadcastChannel | null = null;
 
+const savedListeners = new Set<() => void>();
+
+/** Called after each successful IndexedDB write that stored something (sync schedules a push). */
+export function onSaved(listener: () => void): () => void {
+  savedListeners.add(listener);
+  return () => savedListeners.delete(listener);
+}
+
+/** The repository the store reads and writes (sync needs the same IndexedDB). null before hydrate(). */
+export const getRepository = (): DataRepository | null => repo;
+
 function setSaveError(saveError: SaveError) {
   if (snapshot.saveError === saveError) return;
   snapshot = { ...snapshot, saveError };
@@ -89,6 +100,7 @@ function flush(force = false): Promise<void> {
       setSaveError(null);
       if (repo.kind !== 'idb' || !batch.length) return;
       channel?.postMessage({ type: 'changed', from: TAB_ID });
+      if (result.stored !== 0) for (const listener of savedListeners) listener();
       // Late writes may have lost to newer records from another tab; show what was kept.
       if (recovered) void reloadFromRepo();
     })
@@ -144,6 +156,12 @@ export async function reloadFromRepo(): Promise<void> {
     emit();
     return;
   }
+}
+
+/** Sync changed IndexedDB: reload this tab and tell the others. */
+export async function announceExternalChange(): Promise<void> {
+  await reloadFromRepo();
+  channel?.postMessage({ type: 'changed', from: TAB_ID });
 }
 
 function listenToOtherTabs(kind: DataRepository['kind']) {

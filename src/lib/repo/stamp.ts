@@ -58,15 +58,35 @@ function stampTable<T extends Stamped>(rules: TableRules<T>, prev: T[], next: T[
   return replaced ? data : next;
 }
 
-const tombstone = <T extends Stamped>(old: T, now: number): T => {
-  const at = after(now, old.updatedAt);
-  return { ...old, deletedAt: at, updatedAt: at };
-};
+/**
+ * What a tombstone keeps: cards lose their text, masks and wrong choices (schedule and deck stay);
+ * decks keep the name (the server needs one) and lose the description. Remote tombstones and the
+ * version 2 upgrade use the same rules, so deleting frees space.
+ */
+export function stubCard(card: Card): Card {
+  const { occlusion: _o, wrong: _w, ...rest } = card;
+  return { ...rest, front: '', back: '' };
+}
+
+export function stubDeck(deck: Deck): Deck {
+  return { ...deck, description: '' };
+}
+
+const tombstone =
+  <T extends Stamped>(stub: (rec: T) => T = (rec) => rec) =>
+  (old: T, now: number): T => {
+    const at = after(now, old.updatedAt);
+    return { ...stub(old), deletedAt: at, updatedAt: at };
+  };
+
+/** Tombstone a stored record now (sync: cards and sub decks of a deleted deck). */
+export const tombstoneDeck = tombstone<Deck>(stubDeck);
+export const tombstoneCard = tombstone<Card>(stubCard);
 
 const deckRules: TableRules<Deck> = {
   created: (rec, now) => withFields(rec, { createdAt: rec.createdAt ?? now, updatedAt: now, deletedAt: null }),
   changed: (old, rec, now) => withFields(rec, { updatedAt: after(now, old.updatedAt), deletedAt: null }),
-  removed: tombstone,
+  removed: tombstoneDeck,
 };
 
 const cardRules: TableRules<Card> = {
@@ -87,7 +107,7 @@ const cardRules: TableRules<Card> = {
       deletedAt: null,
     });
   },
-  removed: tombstone,
+  removed: tombstoneCard,
 };
 
 /** Reviews and quiz results never change after they are made. */
@@ -95,7 +115,7 @@ function immutableRules<T extends Review | QuizResult>(): TableRules<T> {
   return {
     created: (rec, now) => withFields(rec, { createdAt: rec.createdAt ?? now, updatedAt: now, deletedAt: null } as Partial<T>),
     changed: () => null,
-    removed: tombstone,
+    removed: tombstone<T>(),
   };
 }
 const reviewRules = immutableRules<Review>();

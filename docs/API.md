@@ -25,19 +25,53 @@ Also exported: `openRepository(): Promise<{ repo; data; loadNotice }>` (`lib/rep
 
 `LocalStorageRepository(frozen)`: with `frozen = true` (flag is `idb` but IndexedDB failed to open) it reads `margin:data:v1` and refuses every write with `unavailable`, so the frozen copy is never overwritten.
 
-## RemoteStore (step 5, `src/lib/sync/remote.ts`)
+## Sync (step 5, `src/lib/sync/`)
+### Seam for step 6 (`sync/index.ts`)
+```ts
+interface SyncAccount { userId: string }
+setSyncAccount(account: SyncAccount | null): void   // every auth change; null stops sync (local data and outbox stay); the same user again = resume after an auth error
+syncNow(): void                                      // "Sync now"
+useSyncStatus(): SyncStatus; getSyncStatus(): SyncStatus
+getHeldItems(limit = 50): Promise<{ table; recordId; reason: HeldReason; label: string }[]>  // label: deck name, first 40 chars of the front, or the day
+interface SyncStatus {
+  state: 'off' | 'offline' | 'syncing' | 'synced' | 'error' | 'blocked';
+  error?: 'network' | 'auth' | 'limit' | 'other';
+  lastSyncedAt: number | null; pending: number; held: number;
+}
+configureFakeRemote(server: FakeServer): void        // fake backend for every account (DEV fake mode, tests)
+configureSyncEnv(env: Partial<SyncEnv>): void        // tests: now, random, isOnline, isVisible, withLock, timers, event targets, announce
+whenSyncIdle(): Promise<void>                        // tests
+```
+Without a `setSyncAccount` call nothing runs and supabase-js is never loaded. With the localStorage repository, or the supabase backend without both env values, the state is `off`. The remote is made lazily: `fake` -> `FakeServer.as(userId)`; `supabase` -> `new SupabaseRemote(await getSupabase())`.
+
+Store additions: `onSaved(listener): () => void` (after each successful IndexedDB write that stored something), `announceExternalChange(): Promise<void>` (`reloadFromRepo()`, then `{ type: 'changed' }` on `margin:data`), and `getRepository(): DataRepository | null` (read-only; sync must use the store's own IndexedDB connection and must know when the store fell back to localStorage). `WriteResult` gained an optional `stored` count.
+
+Repository additions: `putMerged` returns `{ record, previous }[]`; `IdbRepository.write` also enqueues outbox entries in the same transaction when `meta.syncOwner` is set; `IdbRepository.applyRemote(table, rows, idOf, build, inside?)` stores records built from pulled rows (never enqueues), running `inside` (the cursor) in the same transaction. `stamp.ts` exports `stubCard`, `stubDeck`, `tombstoneCard`, `tombstoneDeck`.
+
+### RemoteStore (`sync/remote.ts`, rows in `sync/types.ts`)
 ```ts
 type SyncTable = 'decks' | 'cards' | 'card_progress';
-interface Cursor { serverUpdatedAt: string; id: string }
+interface Cursor { ts: string; id: string }   // ts: server_updated_at exactly as returned; id = card_id for card_progress
+interface PushBatch { decks: RemoteDeck[]; cards: RemoteCard[]; progress: RemoteProgress[] }
+interface DailyStatRow { day: string; cards_reviewed: number; correct: number; quizzes: number }
 interface RemoteStore {
-  push(batch: { decks: RemoteDeck[]; cards: RemoteCard[]; progress: RemoteProgress[] }): Promise<void>;
-  pull(table: SyncTable, after: Cursor | null, limit: number): Promise<{ rows: RemoteRow[]; next: Cursor | null }>;
-  pushDailyStats(deviceId: string, rows: DailyStatRow[]): Promise<void>;
-  claimGuestHistory(deviceId: string, rows: DailyStatRow[]): Promise<{ claimed: number }>;
+  push(batch: PushBatch): Promise<{ decks: number; cards: number; progress: number }>;
+  /** (server_updated_at, id) > after, or server_updated_at >= since when after is null; ordered by both. */
+  pull(table: SyncTable, from: { since: string | null; after: Cursor | null }, limit: number): Promise<{ rows; last: Cursor | null }>;
+  pushDailyStats(deviceId: string, rows: DailyStatRow[]): Promise<number>;
+  claimGuestHistory(deviceId: string, rows: DailyStatRow[]): Promise<number>;
+  hasSession(): Promise<boolean>;   // a 42501 from sync_push with a live session is a row error (foreign ids)
 }
-interface DailyStatRow { day: string; cardsReviewed: number; correct: number; quizzes: number }
+class RemoteError extends Error { kind: 'network' | 'auth' | 'invalid' | 'fk' | 'limit' | 'claimed' | 'other'; code?: string }
 ```
-Implementations: `FakeRemote` (in memory, same LWW rules and caps as SQL; used by tests and `VITE_BACKEND=fake`) and `SupabaseRemote` (supabase-js). Remote rows use snake_case and ISO timestamps; mapping lives in one file.
+Rows are exactly what `sync_push` takes (below); pulled rows add `server_updated_at`. Mapping and limit checks live in `sync/mapping.ts`: epoch ms <-> ISO (microseconds truncate to ms), `parent_id` null <-> no `parentId`, `type ?? 'basic'`, `occlusion`/`wrong` null <-> absent, `variant_srs` `{}` <-> no `variantSrs`.
+
+`SupabaseRemote(client)`: `rpc('sync_push' | 'push_daily_stats' | 'claim_guest_history')`. Pull is a select with named columns, `.order('server_updated_at').order(idCol).limit(n)`; the first page uses `.gte('server_updated_at', since)`, later pages `.or(keysetFilter(after, idCol))`, which is `server_updated_at.gt."<ts>",and(server_updated_at.eq."<ts>",<idCol>.gt.<id>)`. Errors go through `toRemoteError(error, status)`: `42501`, `PGRST301`, `PGRST303` and HTTP 401 -> auth; `22023`, `23514`, `23502`, `22P02` -> invalid; `23503` -> fk; `54000` -> limit; `23505` -> claimed; `57014`, thrown fetches and HTTP 0/408/429/5xx -> network; anything else -> other.
+
+`FakeServer(options?: { startMs?, foreignIds?: 'skip' | 'error', persistKey? })`, `server.as(userId): RemoteStore`. It mirrors the SQL: validation, 500-row arrays, parents first, composite FKs, strict `<` LWW after the 5-minute clamp, foreign ids skipped, caps counting tombstones, atomic calls, daily windows, caps and claims. `server_updated_at` is the call's start time on `server.clock` (microseconds; `advance(ms)`). Failure injection: `failNext(op, kind, times?)`, `latency(ms)`, `loseAck(op, times?)`, `delayCommit(op, ms)`, `signOut(userId)`. Inspection: `rows(table)`, `dailyStats(userId?)`, `claims(userId?)`, `userStats(userId)` (as `private.user_stats`), `calls`.
+
+### Outbox (`sync/outbox.ts`, Dexie table `outbox`)
+`enqueue(db, items)` (inside a rw transaction; upsert by key, `rev + 1`, resets `attempts`, `fkRetries` and `held`), `itemsForWinners`, `readSendable(db, table)`, `ack(db, sent)` (deletes only entries whose `rev` is unchanged), `patchEntries`, `countOutbox`, `readOwner`.
 
 ## Supabase (step 4)
 Every function below is executable by `authenticated` only (never `anon`) and raises SQLSTATE `42501` "not signed in" without a session. Call them with `supabase.rpc('name', { p_...: ... })`. All definer functions use `search_path = ''`.
@@ -180,4 +214,4 @@ Rules:
 Left out on purpose: `updatedAt`, `progressUpdatedAt`, `deletedAt`, tombstones, reviews, quizzes, notes, settings. File name `capis-deck[-<slug>]-YYYY-MM-DD.json`. Import checks: file up to 50 MB; `format` must match and `version` <= 1; deck name 1-200 after trim, description <= 2000; card type one of six, front/back <= 20000, mcq `wrong` exactly 3 strings <= 2000, occlusion shape checked; a bad `srs` resets to new; images must be `data:image/(png|jpeg|webp|gif);base64,` and <= 10 MB. Bad records and images are skipped and counted, never fatal; unknown fields are dropped.
 
 ## Environment
-`VITE_BACKEND=fake|supabase` (default `fake`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Read in one place (`src/lib/backend.ts`, step 5).
+`VITE_BACKEND=fake|supabase` (default `fake`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Read in one place, `src/lib/backend.ts`: `BACKEND`, `backendConfig(env)` (pure) and `getSupabase(config?)`, which dynamically imports supabase-js and creates one client (`flowType: 'pkce'`, `persistSession`, `autoRefreshToken`, `detectSessionInUrl`) only when the backend is `supabase` and both values are non-empty, else resolves `null`. Types in `src/env.d.ts`.

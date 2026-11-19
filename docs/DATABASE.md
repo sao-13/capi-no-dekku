@@ -11,17 +11,18 @@ Two stores: IndexedDB in the browser (source of truth for the app, works offline
 | `cards` | `id` | `deckId`, `updatedAt`, `progressUpdatedAt` | content -> `cards`, schedule -> `card_progress` |
 | `reviews` | `id` | `cardId`, `deckId`, `day` | no (summed into `daily_stats`) |
 | `quizzes` | `id` | `deckId`, `day` | no (counted into `daily_stats.quizzes`) |
-| `meta` | `key` | | no: `idMap`, `migration`, later `deviceId`, cursors, `ownerUserId`, `profile` |
-| `outbox` (step 5) | `++seq` | unique `[table+recordId]` | queue |
+| `meta` | `key` | | no: `idMap`, `migration`, `deviceId`, `syncOwner`, `syncCursors`, `guestClaim`, `syncState`, later `profile` |
+| `outbox` (version 2, step 5) | `key` (`table:recordId`) | `table` | queue |
 
 Every record: `id` (UUID), `createdAt`, `updatedAt`, `deletedAt` (epoch ms or null). Cards also have `progressUpdatedAt`.
 
 As built in step 1 (`src/lib/repo/`):
 - Stamping (`stamp.ts`): a change sets the time to `max(now, previous + 1)`, so a record's `updatedAt` (and a card's `progressUpdatedAt`) always moves forward, even for two changes in one millisecond. The store's clock never goes back either, so an undo (`restoreCard`) is always newer than the tombstone it replaces. New reviews and quizzes get `createdAt = ts` and `updatedAt` = save time; migrated ones get both `= ts`.
-- Tombstones keep the whole record (`{ ...record, deletedAt, updatedAt }`), so deleting does not free space.
+- Tombstones are stubs (step 5). Cards keep `id`, `deckId`, `type`, `createdAt` and the schedule (`srs`, `variantSrs`, `progressUpdatedAt`), with `front`/`back` set to `''` and no `occlusion` or `wrong`. Decks keep `name` (the server needs 1-200 chars), with `description: ''`. Reviews and quizzes are never removed. Remote tombstones are stubbed the same way, and one for an id that isn't stored here is not stored. The version 2 upgrade stubbed every existing tombstone. Undo (`restoreCard`) re-adds the live card from memory, which is newer than the stub. There is no hard purge (it would fight the un-rollback re-migration from the frozen `margin:data:v1`), and occlusion image blobs stay in `margin-images` (undo needs them).
 - Writes go through `mergeRecord` (`merge.ts`) inside one rw transaction: newer `updatedAt` wins, a tie keeps what is stored; cards merge content (with `deletedAt`) by `updatedAt` and schedule by `progressUpdatedAt`.
 - Load order: decks `createdAt` desc, cards `createdAt` asc, reviews and quizzes `ts` asc; ties by `id`.
-- `meta` rows: `idMap` (`{ [oldId]: newUuid }` for every non-UUID id ever migrated; never shrinks) and `migration` (`{ firstAt, lastAt, runs }`).
+- `meta` rows: `idMap` (`{ [oldId]: newUuid }` for every non-UUID id ever migrated; never shrinks) and `migration` (`{ firstAt, lastAt, runs }`). Step 5 adds `deviceId` (random UUID made on the first sync, not tied to the person), `syncOwner` (`{ userId, linkedAt }`, set once by compare-and-set, never cleared by sign-out), `syncCursors` (`{ decks, cards, card_progress }`, each `{ ts, id }` or null; `ts` is the server's string), `guestClaim` (`{ userId, status: 'pending' | 'done' }`) and `syncState` (`{ lastSyncedAt }`).
+- `outbox` rows (step 5): `{ key, table: 'decks' | 'cards' | 'card_progress' | 'daily_stats', recordId (id or DayKey), rev, attempts, fkRetries, held? }`, with `held` one of `too_large`, `invalid`, `parent_missing`, `foreign`, `limit`. They are written in the same transaction as the records (`IdbRepository.write`), and only once `syncOwner` is set. A deck winner gives `decks:<id>`. A new card gives `cards:<id>` and `card_progress:<id>`; an existing one gives whichever of `updatedAt`/`progressUpdatedAt` moved. A review or quiz gives `daily_stats:<day>`. The migration and pulled rows never enqueue.
 - Migration verify, every run: every legacy id stored (a tombstone counts), stored rows per table >= legacy rows, and each stored record equals its normalized legacy source or is newer (cards per group: content by `updatedAt`, schedule by `progressUpdatedAt`), so a bad copy is never accepted on a later boot. First run only: live rows >= legacy rows and the loaded data equals the legacy data in display order (re-runs follow a rollback, where records edited or deleted in IndexedDB rightly differ).
 
 ### localStorage (unchanged keys)

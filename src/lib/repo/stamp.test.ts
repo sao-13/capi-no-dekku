@@ -46,10 +46,28 @@ describe('stampChanges', () => {
     expect(changes.cards[0]).toMatchObject({ id: 'c1', updatedAt: 100, progressUpdatedAt: 500 });
   });
 
-  it('a delete writes a tombstone that stays out of the data', () => {
+  it('a delete writes a stub tombstone that stays out of the data', () => {
     const { data: out, changes } = stampChanges(prev, { ...prev, cards: [c2] }, 500);
     expect(out.cards).toEqual([c2]);
-    expect(changes.cards).toEqual([{ ...c1, deletedAt: 500, updatedAt: 500 }]);
+    expect(changes.cards).toEqual([{ ...c1, front: '', back: '', deletedAt: 500, updatedAt: 500 }]);
+  });
+
+  it('card stubs drop masks and wrong choices but keep the schedule; deck stubs keep the name', () => {
+    const rich: Card = {
+      ...card('c9'),
+      type: 'mcq',
+      wrong: ['x', 'y', 'z'],
+      occlusion: { imageId: 'i', width: 1, height: 1, masks: [], mode: 'hide-one' },
+      variantSrs: { rev: srs },
+    };
+    const described = { ...d1, description: 'long text' };
+    const before = data([described], [rich]);
+    const { changes } = stampChanges(before, data([], []), 500);
+    expect(changes.cards[0]).toEqual({
+      id: 'c9', deckId: 'd1', type: 'mcq', front: '', back: '', createdAt: 100, updatedAt: 500,
+      progressUpdatedAt: 100, deletedAt: 500, srs, variantSrs: { rev: srs },
+    });
+    expect(changes.decks[0]).toEqual({ ...d1, description: '', deletedAt: 500, updatedAt: 500 });
   });
 
   it('a restore brings the same id back live and newer than its tombstone', () => {

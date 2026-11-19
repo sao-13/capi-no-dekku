@@ -11,6 +11,8 @@ export interface Deck {
   parentId?: Id;
   createdAt: number;
   updatedAt: number;
+  /** Set when deleted. Deleted records stay in IndexedDB as tombstones; pages never see them. */
+  deletedAt: number | null;
 }
 
 export interface Srs {
@@ -60,6 +62,11 @@ export interface Card {
   /** Multiple Choice (mcq) cards: the three wrong choices. front is the question, back the right answer. */
   wrong?: string[];
   createdAt: number;
+  /** Last content change (type, text, occlusion, wrong choices, deck). */
+  updatedAt: number;
+  /** Last schedule change (srs, variantSrs), kept apart so a study answer and a text edit never overwrite each other. */
+  progressUpdatedAt: number;
+  deletedAt: number | null;
   /** Schedule for the card's first review item (see itemsOf in lib/srs.ts). */
   srs: Srs;
   /** Schedules for the other items: the reverse side, cloze 2+, or other masks. */
@@ -82,6 +89,9 @@ export interface Review {
   correct: boolean;
   /** Study answers only; missing on older reviews. */
   grade?: Grade;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
 }
 
 export interface QuizResult {
@@ -91,6 +101,9 @@ export interface QuizResult {
   day: DayKey;
   total: number;
   correct: number;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
 }
 
 export interface AppData {

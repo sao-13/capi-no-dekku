@@ -124,13 +124,13 @@ Flag: localStorage `margin:storage`, JSON. Synchronous to read, trivial to roll 
 
 Boot (`hydrate()`):
 1. Flag `legacy` -> `LocalStorageRepository` (today's behavior, including the unreadable-data backup). Done.
-2. Open Dexie. If IndexedDB is unavailable or opening fails -> `LocalStorageRepository` for this session (flag untouched).
+2. Open Dexie. If IndexedDB is unavailable or opening fails -> `LocalStorageRepository` for this session (flag untouched). If the flag is already `idb`, that repository is read-only (`frozen`: shows `margin:data:v1`, every save reports `unavailable`), because rule 5 says the old key is never written again once migrated. (Step 1 change.)
 3. Flag `idb` -> load from Dexie. Done.
 4. No flag -> migrate:
    a. Read `margin:data:v1` read-only. Missing -> nothing to copy. Unparsable -> today's recovery (copy raw to `margin:data:unreadable:<ts>`, `loadNotice: recovered`), nothing to copy.
    b. In **one** Dexie rw transaction over all five tables: read `meta.idMap` (existing mappings win), assign a new UUID to every record id that fails the UUID regex, save `idMap`, normalize and remap the records, and put each one only if it is absent or newer by `mergeRecord` (union, last-write-wins). IndexedDB serializes overlapping rw transactions, so two tabs migrating at once produce one id map and no duplicates.
    c. Copy note keys for remapped card/deck ids (copy-if-absent; old keys untouched). Then `reloadNotes()`.
-   d. **Verify** by reading back: every legacy record's mapped id exists in Dexie (a tombstone counts as present), live counts >= legacy counts per table, every record written in this run deep-equals its normalized legacy source, and the hydrated arrays equal `sortForDisplay(mapped legacy)` for a first migration. If legacy order differs from that sort only among equal timestamps, log it but don't fail.
+   d. **Verify** by reading back: every legacy record's mapped id exists in Dexie (a tombstone counts as present), stored counts >= legacy counts per table (live counts too on a first migration only, so a re-run after a rollback isn't failed by records deleted in IndexedDB; step 1 change), every stored record deep-equals its normalized legacy source or is newer (cards per group; checked on every run, not only for records written in this run), and the hydrated arrays equal `sortForDisplay(mapped legacy)` for a first migration. If legacy order differs from that sort only among equal timestamps, log it but don't fail.
    e. Pass -> write the `idb` flag, hydrate from Dexie. Fail -> console error, use `LocalStorageRepository` for this session, flag not set, retried next boot.
 5. `margin:data:v1` is never written again once the `idb` flag is set (frozen copy).
 

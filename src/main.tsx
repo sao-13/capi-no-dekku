@@ -14,10 +14,16 @@ import './styles/base.css';
 import './styles/ui.css';
 import './styles/nofluff.css';
 import './lib/settings';
+import { hydrate } from './lib/store';
 import { App } from './App';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// Decks load from IndexedDB once, before the first render; after that every read is synchronous.
+hydrate()
+  .catch(console.error)
+  .finally(() =>
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  );

@@ -16,8 +16,16 @@ Two stores: IndexedDB in the browser (source of truth for the app, works offline
 
 Every record: `id` (UUID), `createdAt`, `updatedAt`, `deletedAt` (epoch ms or null). Cards also have `progressUpdatedAt`.
 
+As built in step 1 (`src/lib/repo/`):
+- Stamping (`stamp.ts`): a change sets the time to `max(now, previous + 1)`, so a record's `updatedAt` (and a card's `progressUpdatedAt`) always moves forward, even for two changes in one millisecond. The store's clock never goes back either, so an undo (`restoreCard`) is always newer than the tombstone it replaces. New reviews and quizzes get `createdAt = ts` and `updatedAt` = save time; migrated ones get both `= ts`.
+- Tombstones keep the whole record (`{ ...record, deletedAt, updatedAt }`), so deleting does not free space.
+- Writes go through `mergeRecord` (`merge.ts`) inside one rw transaction: newer `updatedAt` wins, a tie keeps what is stored; cards merge content (with `deletedAt`) by `updatedAt` and schedule by `progressUpdatedAt`.
+- Load order: decks `createdAt` desc, cards `createdAt` asc, reviews and quizzes `ts` asc; ties by `id`.
+- `meta` rows: `idMap` (`{ [oldId]: newUuid }` for every non-UUID id ever migrated; never shrinks) and `migration` (`{ firstAt, lastAt, runs }`).
+- Migration verify, every run: every legacy id stored (a tombstone counts), stored rows per table >= legacy rows, and each stored record equals its normalized legacy source or is newer (cards per group: content by `updatedAt`, schedule by `progressUpdatedAt`), so a bad copy is never accepted on a later boot. First run only: live rows >= legacy rows and the loaded data equals the legacy data in display order (re-runs follow a rollback, where records edited or deleted in IndexedDB rightly differ).
+
 ### localStorage (unchanged keys)
-`margin:settings` (read by the inline script before paint, so it stays here), `margin:notes`, `margin:notebook:open`, `margin:notebook:<deckId|all>`, `margin:pomodoro`, `margin:pomodoro:last`, `margin:studio:cards-side`, `margin:studio:split`, `margin:keys` (unused). New: `margin:storage` (backend flag, step 1). Frozen after migration: `margin:data:v1`.
+`margin:settings` (read by the inline script before paint, so it stays here), `margin:notes`, `margin:notebook:open`, `margin:notebook:<deckId|all>`, `margin:pomodoro`, `margin:pomodoro:last`, `margin:studio:cards-side`, `margin:studio:split`, `margin:keys` (unused). New: `margin:storage` (backend flag, step 1: `{"backend":"idb","schema":1,"migratedAt":ms}`, `{"backend":"legacy"}` rollback pin, or missing before migration). Frozen after migration: `margin:data:v1` (never written while the flag is `idb`, even when IndexedDB fails to open on a later visit: the app then shows that copy read-only with the "blocking storage" notice).
 
 ### IndexedDB `margin-images`
 Occlusion image blobs and `wallpaper:custom`. Local only.

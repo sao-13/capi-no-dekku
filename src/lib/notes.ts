@@ -82,3 +82,25 @@ export function setNotesOpen(next: boolean) {
   write(OPEN_KEY, String(next));
   emit();
 }
+
+/** Re-read notes saved by the data migration (this module reads them at import, before it runs). */
+export function reloadNotes() {
+  cardNotes = loadCardNotes();
+  deckNotes.clear();
+  emit();
+}
+
+/** Copy notes to the new ids of remapped cards and decks. Only fills missing keys; old keys stay. */
+export function copyNoteKeys(idMap: Map<string, string>) {
+  const notes = loadCardNotes();
+  let added = false;
+  for (const [oldId, newId] of idMap) {
+    if (notes[oldId] !== undefined && notes[newId] === undefined) {
+      notes[newId] = notes[oldId];
+      added = true;
+    }
+    const deckText = read(deckKey(oldId));
+    if (deckText !== null && read(deckKey(newId)) === null) write(deckKey(newId), deckText);
+  }
+  if (added) write(CARD_NOTES_KEY, JSON.stringify(notes));
+}

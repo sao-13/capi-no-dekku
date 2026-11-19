@@ -1,9 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { todayKey } from './dates';
 import { deckFamilyIds, parentOf } from './deckStats';
+import { openRepository, type DataRepository } from './repo';
+import { latestStamp, stampChanges } from './repo/stamp';
+import { TABLES, emptyChanges, type ChangeSet, type TableName } from './repo/types';
+import { uid } from './repo/uuid';
 import { itemsOf, newSrs, schedule, withVariantSrs } from './srs';
-import { loadData, saveData } from './storage';
+import { DATA_KEY, emptyData } from './storage';
 import type { AppData, Card, CardType, Deck, Grade, Id, Occlusion, QuizResult, Review, Srs } from './types';
+
+export { uid };
 
 export type SaveError = 'quota' | 'unavailable' | null;
 export type LoadNotice = { kind: 'recovered'; backupKey: string } | { kind: 'unavailable' } | null;
@@ -14,18 +20,8 @@ export interface Snapshot {
   loadNotice: LoadNotice;
 }
 
-const initial = loadData();
-
-let snapshot: Snapshot = {
-  data: initial.data,
-  saveError: initial.status === 'unavailable' ? 'unavailable' : null,
-  loadNotice:
-    initial.status === 'recovered'
-      ? { kind: 'recovered', backupKey: initial.backupKey }
-      : initial.status === 'unavailable'
-        ? { kind: 'unavailable' }
-        : null,
-};
+let snapshot: Snapshot = { data: emptyData(), saveError: null, loadNotice: null };
+let repo: DataRepository | null = null;
 
 const listeners = new Set<() => void>();
 
@@ -38,32 +34,158 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Apply a change, persist it, and notify subscribers. Changes stay in memory even if saving fails. */
-function commit(update: (data: AppData) => AppData) {
-  const data = update(snapshot.data);
-  const result = saveData(data);
-  snapshot = { ...snapshot, data, saveError: result.ok ? null : result.reason };
+/* Time: strictly increasing within this tab, so an undo right after a delete still counts as newer. */
+
+let lastTime = 0;
+function tick(): number {
+  lastTime = Math.max(Date.now(), lastTime + 1);
+  return lastTime;
+}
+
+/* Saving: memory first, then a queued write per changed record. Pages never wait for it. */
+
+type Row = ChangeSet[TableName][number];
+interface Pending {
+  table: TableName;
+  record: Row;
+}
+
+/** Changes not yet saved, latest per record. Kept until a write succeeds. */
+const pending = new Map<string, Pending>();
+let queue: Promise<void> = Promise.resolve();
+/** Counts commits, so a reload can tell whether memory changed while it was reading. */
+let generation = 0;
+
+const TAB_ID = uid();
+const CHANNEL = 'margin:data';
+let channel: BroadcastChannel | null = null;
+
+function setSaveError(saveError: SaveError) {
+  if (snapshot.saveError === saveError) return;
+  snapshot = { ...snapshot, saveError };
   emit();
 }
 
+function flush(force = false): Promise<void> {
+  queue = queue
+    .then(async () => {
+      if (!repo) return setSaveError('unavailable');
+      if (pending.size === 0 && !force) return;
+      const batch = [...pending.entries()];
+      const changes = emptyChanges();
+      for (const [, { table, record }] of batch) (changes[table] as Row[]).push(record);
+      let result;
+      try {
+        result = await repo.write(changes, snapshot.data);
+      } catch {
+        result = { ok: false as const, reason: 'unavailable' as const };
+      }
+      if (!result.ok) return setSaveError(result.reason);
+      // Entries replaced by a newer commit during the write stay pending for the next one.
+      for (const [key, entry] of batch) if (pending.get(key) === entry) pending.delete(key);
+      const recovered = snapshot.saveError !== null;
+      setSaveError(null);
+      if (repo.kind !== 'idb' || !batch.length) return;
+      channel?.postMessage({ type: 'changed', from: TAB_ID });
+      // Late writes may have lost to newer records from another tab; show what was kept.
+      if (recovered) void reloadFromRepo();
+    })
+    .catch((error) => console.error("Capi's Deck: saving failed.", error));
+  return queue;
+}
+
+function enqueueWrite(changes: ChangeSet) {
+  for (const table of TABLES) {
+    for (const record of changes[table] as Row[]) pending.set(`${table}:${record.id}`, { table, record });
+  }
+  void flush();
+}
+
+/** Apply a change, notify subscribers, and queue the save. Changes stay in memory even if saving fails. */
+function commit(update: (data: AppData) => AppData, now = tick()) {
+  const prev = snapshot.data;
+  const raw = update(prev);
+  if (raw === prev) return;
+  const { data, changes } = stampChanges(prev, raw, now);
+  lastTime = Math.max(lastTime, latestStamp(changes));
+  generation++;
+  snapshot = { ...snapshot, data };
+  emit();
+  enqueueWrite(changes);
+}
+
+/** Resolves once every queued write has finished (saved or failed). */
+export async function whenSaved(): Promise<void> {
+  let current: Promise<void>;
+  do {
+    current = queue;
+    await current;
+  } while (current !== queue);
+}
+
+/** Re-read after another tab (or, later, sync) changed the stored data. Unsaved local changes keep memory as it is. */
+export async function reloadFromRepo(): Promise<void> {
+  if (!repo) return;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await whenSaved();
+    if (pending.size) return;
+    const seen = generation;
+    let data: AppData;
+    try {
+      data = await repo.loadLive();
+    } catch (error) {
+      console.error("Capi's Deck: couldn't reload your decks.", error);
+      return;
+    }
+    if (seen !== generation) continue;
+    snapshot = { ...snapshot, data };
+    emit();
+    return;
+  }
+}
+
+function listenToOtherTabs(kind: DataRepository['kind']) {
+  if (kind === 'idb') {
+    if (typeof BroadcastChannel === 'undefined' || channel) return;
+    channel = new BroadcastChannel(CHANNEL);
+    channel.onmessage = (event: MessageEvent<{ type?: string; from?: string }>) => {
+      if (event.data?.type === 'changed' && event.data.from !== TAB_ID) void reloadFromRepo();
+    };
+  } else if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key === DATA_KEY) void reloadFromRepo();
+    });
+  }
+}
+
+/** Load the decks before the first render (main.tsx). Migrates `margin:data:v1` on the first visit. */
+export async function hydrate(): Promise<void> {
+  const opened = await openRepository();
+  repo = opened.repo;
+  snapshot = {
+    data: opened.data,
+    saveError: opened.loadNotice?.kind === 'unavailable' ? 'unavailable' : null,
+    loadNotice: opened.loadNotice,
+  };
+  listenToOtherTabs(repo.kind);
+  emit();
+}
+
+export const getSnapshot = (): Snapshot => snapshot;
+
 export function useStore(): Snapshot {
-  return useSyncExternalStore(subscribe, () => snapshot);
+  return useSyncExternalStore(subscribe, getSnapshot);
 }
 
 export function useData(): AppData {
   return useStore().data;
 }
 
-export const uid = (): Id =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-
 /* Decks */
 
 /** A parentId that isn't a top-level deck is dropped, so sub decks stay one level deep. */
 export function createDeck(input: { name: string; description?: string; parentId?: Id }): Deck {
-  const now = Date.now();
+  const now = tick();
   const parent = input.parentId ? snapshot.data.decks.find((d) => d.id === input.parentId) : undefined;
   const deck: Deck = {
     id: uid(),
@@ -72,8 +194,9 @@ export function createDeck(input: { name: string; description?: string; parentId
     ...(parent && !parentOf(snapshot.data, parent) && { parentId: parent.id }),
     createdAt: now,
     updatedAt: now,
+    deletedAt: null,
   };
-  commit((d) => ({ ...d, decks: [deck, ...d.decks] }));
+  commit((d) => ({ ...d, decks: [deck, ...d.decks] }), now);
   return deck;
 }
 
@@ -86,7 +209,6 @@ export function updateDeck(id: Id, patch: Partial<Pick<Deck, 'name' | 'descripti
             ...deck,
             ...(patch.name !== undefined && { name: patch.name.trim() }),
             ...(patch.description !== undefined && { description: patch.description.trim() }),
-            updatedAt: Date.now(),
           }
         : deck,
     ),
@@ -109,17 +231,31 @@ export function deleteDeck(id: Id) {
 
 export function addCards(deckId: Id, cards: { front: string; back: string }[]): Card[] {
   const today = todayKey();
-  const now = Date.now();
+  const now = tick();
   const created = cards
     .map((c) => ({ front: c.front.trim(), back: c.back.trim() }))
     .filter((c) => c.front && c.back)
-    .map<Card>((c, i) => ({ id: uid(), deckId, ...c, createdAt: now + i, srs: newSrs(today) }));
+    .map<Card>((c, i) => ({
+      id: uid(),
+      deckId,
+      ...c,
+      createdAt: now + i,
+      updatedAt: now,
+      progressUpdatedAt: now,
+      deletedAt: null,
+      srs: newSrs(today),
+    }));
   if (created.length === 0) return created;
-  commit((d) => ({
-    ...d,
-    cards: [...d.cards, ...created],
-    decks: d.decks.map((deck) => (deck.id === deckId ? { ...deck, updatedAt: now } : deck)),
-  }));
+  // Later cards must sort after these ones (by createdAt) when the data is loaded again.
+  lastTime = Math.max(lastTime, now + created.length - 1);
+  commit(
+    (d) => ({
+      ...d,
+      cards: [...d.cards, ...created],
+      decks: d.decks.map((deck) => (deck.id === deckId ? { ...deck, updatedAt: now } : deck)),
+    }),
+    now,
+  );
   return created;
 }
 
@@ -132,7 +268,7 @@ export interface CardInput {
 }
 
 export function addCard(deckId: Id, input: CardInput): Card {
-  const now = Date.now();
+  const now = tick();
   const card: Card = {
     id: uid(),
     deckId,
@@ -142,13 +278,19 @@ export function addCard(deckId: Id, input: CardInput): Card {
     ...(input.occlusion && { occlusion: input.occlusion }),
     ...(input.wrong && { wrong: input.wrong.map((w) => w.trim()) }),
     createdAt: now,
+    updatedAt: now,
+    progressUpdatedAt: now,
+    deletedAt: null,
     srs: newSrs(todayKey()),
   };
-  commit((d) => ({
-    ...d,
-    cards: [...d.cards, card],
-    decks: d.decks.map((deck) => (deck.id === deckId ? { ...deck, updatedAt: now } : deck)),
-  }));
+  commit(
+    (d) => ({
+      ...d,
+      cards: [...d.cards, card],
+      decks: d.decks.map((deck) => (deck.id === deckId ? { ...deck, updatedAt: now } : deck)),
+    }),
+    now,
+  );
   return card;
 }
 
@@ -224,24 +366,37 @@ export function restoreSchedules(previous: CardSchedule[]) {
 
 export function answerStudy(cardId: Id, variant: string, grade: Grade) {
   const today = todayKey();
-  const now = Date.now();
+  const now = tick();
   commit((d) => {
     const card = d.cards.find((c) => c.id === cardId);
     const item = card && itemsOf(card).find((i) => i.variant === variant);
     if (!card || !item) return d;
-    const review: Review = { id: uid(), cardId, variant, deckId: card.deckId, ts: now, day: today, mode: 'study', correct: grade === 1, grade };
+    const review: Review = {
+      id: uid(),
+      cardId,
+      variant,
+      deckId: card.deckId,
+      ts: now,
+      day: today,
+      mode: 'study',
+      correct: grade === 1,
+      grade,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
     const next = withVariantSrs(card, variant, schedule(item.srs, grade, today, now));
     return {
       ...d,
       cards: d.cards.map((c) => (c.id === cardId ? next : c)),
       reviews: [...d.reviews, review],
     };
-  });
+  }, now);
 }
 
 export function recordQuiz(deckId: Id, answers: { cardId: Id; correct: boolean }[]): QuizResult {
   const today = todayKey();
-  const now = Date.now();
+  const now = tick();
   const result: QuizResult = {
     id: uid(),
     deckId,
@@ -249,6 +404,9 @@ export function recordQuiz(deckId: Id, answers: { cardId: Id; correct: boolean }
     day: today,
     total: answers.length,
     correct: answers.filter((a) => a.correct).length,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
   };
   // A parent's quiz mixes in its sub decks' cards; each answer counts for the deck its card is in.
   const cardDeck = new Map(snapshot.data.cards.map((c) => [c.id, c.deckId]));
@@ -260,8 +418,12 @@ export function recordQuiz(deckId: Id, answers: { cardId: Id; correct: boolean }
     day: today,
     mode: 'quiz',
     correct: a.correct,
+    createdAt: now + i,
+    updatedAt: now,
+    deletedAt: null,
   }));
-  commit((d) => ({ ...d, reviews: [...d.reviews, ...reviews], quizzes: [...d.quizzes, result] }));
+  lastTime = Math.max(lastTime, now + answers.length - 1);
+  commit((d) => ({ ...d, reviews: [...d.reviews, ...reviews], quizzes: [...d.quizzes, result] }), now);
   return result;
 }
 
@@ -274,5 +436,5 @@ export function dismissLoadNotice() {
 
 /** Retry a save after the learner has freed space. */
 export function retrySave() {
-  commit((d) => d);
+  void flush(true);
 }

@@ -23,25 +23,44 @@ Many learners are under 18. Collect the least that makes the feature work.
 - Social tables (`friendships`, `circles`, `circle_members`, `deck_shares`, `reports`, `daily_stats`, `guest_claims`) have **no** direct insert/update/delete privileges for clients. All writes go through RPC functions.
 - `profiles`: users select their own row and update only the preference columns (column-level grants). The row is created by a trigger.
 - Cross-table ownership is enforced with composite foreign keys (`(deck_id, user_id) -> decks(id, user_id)`), so nobody can attach rows to someone else's deck.
-- Deletes are soft (`deleted_at`). Clients get no `delete` privilege on synced tables; account deletion cascades from `auth.users`. The only hard deletes are inside RPCs: declining a pending friend request and removing a friend delete that friendship row, and leaving a circle deletes the membership row.
+- Supabase grants new `public` tables and functions to `anon` and `authenticated` by default, and Postgres grants function execute to `PUBLIC`. Every migration therefore revokes all from `public, anon, authenticated` first and then grants back exactly what is listed in `docs/DATABASE.md` ("What clients can read and write directly"). Server-owned columns are protected by column-level grants, not only by triggers.
+- Column-level select grants hide other users' UUIDs even where RLS lets a row through: `friendships` exposes only `id, status, created_at, updated_at`; `circles` only `id, name, created_at, updated_at` (no `owner_id`, no `invite_token`); `reports` everything but `target_user_id`.
+- Deletes are soft (`deleted_at`). Clients get no `delete` or `truncate` privilege on any table; account deletion cascades from `auth.users`. The only hard deletes happen inside RPCs, each removing a row that is not user content:
+  - `respond_friend_request(id, false)` deletes a **pending** friendship row (declining a request).
+  - `remove_friend(id)` deletes an **accepted** friendship row (either party may later send a new request).
+  - `leave_circle` and `remove_circle_member` delete a membership row; `leave_circle` by an owner who is the last member deletes the circle.
+  - Blocked friendship rows are never deleted (there is no unblock yet), so a block can't be lifted by the blocked person.
 
 ## What the client may never write
 - `user_id`/`owner_id`/`reporter_id` of another user (defaults to `auth.uid()`, checked by RLS).
 - `server_updated_at`, `friend_code`, `profiles.id`, `created_at` on profiles.
 - `exp_gained` (generated column), streak, level, accuracy (computed by SQL).
-- `daily_stats` outside `[current_date - 7, current_date + 1]`, decreasing values, or values above the caps (except the one capped guest claim per device).
+- `daily_stats` outside `[current_date - 7, current_date + 1]`, decreasing values, or values above the caps (except the one capped guest claim per device). `push_daily_stats` also rejects a push that takes a day's total across all devices above 5000 cards or 500 quizzes, so new device ids can't inflate EXP.
 - Friendship status, circle membership or roles, share tokens, report target user ids (resolved server side).
 
 ## Security-definer functions
 - Only when RLS alone can't express the rule (cross-user reads with visibility flags, social writes, claims).
 - Always `security definer set search_path = ''`, every name schema-qualified (`public.x`, `auth.uid()`, `pg_catalog` functions).
-- First line checks the caller: `if (select auth.uid()) is null then raise exception 'not signed in'`.
-- `revoke execute on function ... from public, anon;` then `grant execute ... to authenticated` only for functions clients call. Helpers live in schema `private` (not exposed by the API).
+- First line checks the caller: `if (select auth.uid()) is null then raise exception 'not signed in'`. Three definer helpers in `private` can't, because they run where no user is signed in or must answer instead of failing:
+  - `private.handle_new_user()`: the `auth.users` insert trigger (signup has no session). Not callable: execute revoked from everyone.
+  - `private.name_allowed(text)`: used by CHECK constraints (also during signup); definer only so it can read `private.blocked_words`. Read-only, returns a boolean.
+  - `private.is_circle_member(uuid)`: used by the `circles` select policy; returns false without a session.
+- `revoke execute on function ... from public, anon;` then `grant execute ... to authenticated` only for functions clients call. Helpers live in schema `private` (not exposed by the API). `authenticated` has usage on `private` and execute only on the three helpers that CHECK constraints or policies call (`name_allowed`, `valid_wrong`, `is_circle_member`). `private.user_stats` and `private.shared_stats` are not executable by clients; the friend and circle RPCs call them and apply the `show_*` flags.
+- `sync_push` is security **invoker**: RLS and the column grants apply to every row it writes.
+- Errors don't reveal existence: an unknown, revoked or not-allowed target answers `P0002` the same way. A friend request to someone who blocked you (or whom you blocked) returns `'sent'` and changes nothing. A username resolves (search or friend request) only when the profile is `searchable`, so a private username can't be confirmed by guessing. Rate limits are checked before the target is looked up.
 - Validate every argument (lengths, ranges, row counts); return only the columns the caller may see.
 - Rate limits inside functions where abuse is cheap (friend requests, reports, circles, shares).
 
 ## Input limits
 Display name, circle name, share title: 1-40 chars after trim, no control characters, basic blocked-word check (client and server). Username: `^[a-z0-9_]{3,20}$`. Card text: <= 20,000 chars per side. Report details: <= 500 chars. Per user: 2,000 decks, 20,000 cards.
+
+Server values (enforced by CHECK constraints and RPCs):
+- Names: `private.name_allowed` rejects text over 40 characters, blank after trim, with control characters, or containing a word from `private.blocked_words` after lowercasing and removing `_ . - *`. The seeded list is short and conservative (strong English slurs and profanity plus a few Filipino ones) to avoid blocking innocent names; it applies to display names, usernames, circle names and share titles. Signup metadata that fails falls back to "Learner".
+- Deck name 1-200, description <= 2,000; `occlusion` <= 32 KB; `wrong` <= 3 strings of <= 2,000; `srs` <= 2 KB; `variant_srs` <= 16 KB.
+- Per call: `sync_push` 500 rows per array, `push_daily_stats` 10 rows, `claim_guest_history` 3,650 rows.
+- Rate limits: 30 friend requests and 20 reports per 24 hours; 10 owned circles; 30 members per circle; 50 active share links; 5 guest-history claims per account.
+- Caps count soft-deleted rows too, so deleting doesn't free room (storage stays bounded).
+- Tokens (share, circle invite): 64 hex characters from two `gen_random_uuid()` values (244 random bits). Friend codes: 8 characters from 32 symbols (40 bits), only usable to send a request.
 
 ## Migrations
 - Forward-only files in `supabase/migrations/`. Never `drop table`, `truncate`, or delete user data. Changes add or alter.

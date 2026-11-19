@@ -45,3 +45,11 @@ Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test 
 - Update toast ("A new version of Capi’s Deck is ready." + Reload, sticky via `duration: 0`), first-install toast. Per-route titles via `lib/documentTitle.ts`; the Pomodoro title wins while running.
 - Build OK, tests 42/42. Checker browser run: SW active, 78 precached, offline reload renders, direct `/decks/<id>/study` offline works, study persists offline, 10 route titles correct, no console errors. Not exercised: the real update flow (needs a second build); live Pomodoro title.
 - Testing note: Chrome profiles in the scratchpad folder couldn't write the HTTP cache; use a profile under %LOCALAPPDATA%\Temp.
+
+## Step 4: Supabase schema (Opus built, checker: PASS after one fix)
+- 5 migrations in `supabase/migrations/` (base_profiles, content, daily_stats, social, shares_reports), `supabase/tests/rls_policies.sql` (fully inside begin/rollback), `docs/SUPABASE_SETUP.md`.
+- RLS on every table; policies `to authenticated` with `(select auth.uid())`; anon has no grants; column grants hide other users' UUIDs and invite tokens; all definer functions `search_path=''`, execute revoked from public/anon/authenticated and re-granted only for client RPCs. Only core `gen_random_uuid()` (no pgcrypto).
+- Verified on PGlite (Postgres 16, superuser, stand-in auth schema): all migrations apply, re-apply idempotently, RLS test passes, no rows left. Builder caught a NULL-username bug that would have failed every signup.
+- Checker fix: `push_daily_stats` capped per device but device ids were unlimited, so EXP was unbounded; now locks the profile row and caps per-day totals across devices (5000 cards, 500 quizzes). Test added.
+- Accepted by design: guest claims can still inflate EXP (5 devices x 3650 days, capped); friend-code guesses aren't rate limited (40-bit codes); no unblock; soft-deleted rows count toward caps. Keep Anonymous sign-ins OFF in Supabase Auth (anonymous users get the `authenticated` role).
+- Note for step 5: `server_updated_at = now()` is transaction start time; pull with a few seconds of cursor overlap.

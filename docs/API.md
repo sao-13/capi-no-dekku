@@ -39,25 +39,145 @@ interface DailyStatRow { day: string; cardsReviewed: number; correct: number; qu
 ```
 Implementations: `FakeRemote` (in memory, same LWW rules and caps as SQL; used by tests and `VITE_BACKEND=fake`) and `SupabaseRemote` (supabase-js). Remote rows use snake_case and ISO timestamps; mapping lives in one file.
 
-## Supabase RPC (step 4; all `authenticated` only)
-| Function | Kind | Purpose |
-|---|---|---|
-| `sync_push(p_decks jsonb, p_cards jsonb, p_progress jsonb)` | invoker | LWW upsert of own rows |
-| `push_daily_stats(p_device_id uuid, p_rows jsonb)` | definer | daily totals, 7-day window, monotonic, capped |
-| `claim_guest_history(p_device_id uuid, p_rows jsonb)` | definer | once per device, capped |
-| `get_my_stats()` | definer | streak, longest, total EXP, level, 30-day accuracy, 7-day cards |
-| `send_friend_request(p_code text, p_username text)` | definer | by friend code or username |
-| `respond_friend_request(p_friendship_id uuid, p_accept boolean)` | definer | |
-| `remove_friend(p_friendship_id uuid)`, `block_friend(p_friendship_id uuid)` | definer | |
-| `list_friends()` | definer | friends and requests with allowed stats |
-| `search_profiles(p_query text)` | definer | searchable users only: username, display name |
-| `create_circle(p_name text)`, `join_circle(p_token text)`, `leave_circle(p_circle_id uuid)`, `remove_circle_member(p_member_id uuid)`, `rotate_circle_invite(p_circle_id uuid)` | definer | |
-| `get_circle(p_circle_id uuid)` | definer | members with allowed stats |
-| `create_deck_share(p_deck_id uuid)`, `revoke_deck_share(p_share_id uuid)` | definer | |
-| `get_shared_deck(p_token text)` | definer | deck content, no ids or owner data |
-| `submit_report(p_kind text, p_ref uuid, p_reason text, p_details text)` | definer | |
+## Supabase (step 4)
+Every function below is executable by `authenticated` only (never `anon`) and raises SQLSTATE `42501` "not signed in" without a session. Call them with `supabase.rpc('name', { p_...: ... })`. All definer functions use `search_path = ''`.
 
-Exact argument and return shapes are documented by step 4 in the SQL and here.
+Error codes clients should handle:
+
+| SQLSTATE | Meaning |
+|---|---|
+| `42501` | not signed in, or no privilege |
+| `22023` | bad argument (shape, range, name filter, date window) |
+| `P0002` | not found or not allowed (deliberately the same, so nothing is revealed) |
+| `54000` | a limit was hit (row counts per call, per-user caps, rate limits, full circle) |
+| `23505` | guest history from this device was already claimed |
+| `23503` | foreign key: the referenced deck or card isn't on the server yet (sync re-enqueues the parent) |
+| `23514` | a CHECK failed (text too long, bad card type, bad `wrong` array, bad username) |
+
+### Pull (plain PostgREST select, RLS applies)
+Keyset on `(server_updated_at, id)`; for `card_progress` the id column is `card_id` (so `Cursor.id` means `card_id` for that table):
+```
+select <columns> from <table>
+where server_updated_at > :t or (server_updated_at = :t and id > :id)
+order by server_updated_at, id limit :n
+```
+Name the columns: tables with column grants reject `select *` (see `docs/DATABASE.md`). Tombstones (`deleted_at` not null) are included.
+
+### Sync and stats
+**`sync_push(p_decks jsonb, p_cards jsonb, p_progress jsonb) returns jsonb`** (security invoker, so RLS applies). Each argument is a JSON array (null = empty), at most 500 rows each. Keys are snake_case, timestamps ISO 8601 strings, unknown keys ignored. `user_id` always comes from the session, never the payload.
+```jsonc
+// p_decks
+{ "id": "uuid", "parent_id": "uuid|null", "name": "1-200 chars", "description": "<= 2000, default ''",
+  "created_at": "iso", "updated_at": "iso", "deleted_at": "iso|null" }
+// p_cards
+{ "id": "uuid", "deck_id": "uuid", "type": "basic|reversed|cloze|occlusion|mcq|typein (default basic)",
+  "front": "<= 20000", "back": "<= 20000", "occlusion": { /* object, <= 32 KB */ } | null,
+  "wrong": ["<= 3 strings of <= 2000"] | null,
+  "created_at": "iso", "updated_at": "iso (content)", "deleted_at": "iso|null" }
+// p_progress
+{ "card_id": "uuid", "srs": { /* Srs object */ }, "variant_srs": { "rev": { /* Srs */ } } /* default {} */,
+  "updated_at": "iso (= progressUpdatedAt)", "deleted_at": "iso|null" }
+```
+Order applied: top-level decks, sub decks, cards, progress. Each row is an upsert on its id: a new id is inserted; an existing row of the caller's is overwritten only if the incoming `updated_at` is newer (`updated_at` is first clamped to `now() + 5 min`). `created_at` and `user_id` never change after insert. A row whose id belongs to another account is skipped. Duplicate ids in one array: the newest `updated_at` wins. Returns `{ "decks": n, "cards": n, "progress": n }`, the rows actually inserted or updated (a stale row counts 0 but is still acknowledged). Any invalid row fails the whole call.
+
+**`push_daily_stats(p_device_id uuid, p_rows jsonb) returns integer`**. `p_rows`: up to 10 of `{ "day": "YYYY-MM-DD", "cards_reviewed": int, "correct": int, "quizzes": int (default 0) }`. Every day must be within `[UTC today - 7, UTC today + 1]` and every row within the caps (`0 <= correct <= cards_reviewed <= 5000`, `0 <= quizzes <= 500`, `quizzes <= cards_reviewed`), else `22023` and nothing is written. Upserts by `(user, day, device)` keeping the larger of each value, so a lower value is ignored. Returns the rows written.
+
+**`claim_guest_history(p_device_id uuid, p_rows jsonb) returns integer`**. Same row shape, up to 3650 rows, days from 2020-01-01 to UTC today + 1, same caps. Once per `(user, device)` (`23505` after that) and at most 5 devices per user (`54000`). Never overwrites existing rows. Returns the rows inserted.
+
+**`get_my_stats()`** returns one row: `current_streak int, longest_streak int, total_exp bigint, level int, accuracy_30d numeric (0-1, 3 decimals, null if no reviews in 30 days), cards_7d bigint`. Days are UTC; a streak stays alive while the latest active day is at most 2 days ago.
+
+### Friends
+**`send_friend_request(p_code text default null, p_username text default null) returns text`**. Give exactly one (`22023` otherwise). Codes are case-insensitive. A username resolves only for `searchable` profiles; unknown code or username: `P0002`. Own code: `22023`. More than 30 new requests in 24 hours: `54000`. Returns `'sent'` (new or already pending from the caller; also returned, with nothing changed, when either side has blocked the other), `'accepted'` (the other person had already asked the caller), or `'already_friends'`.
+
+**`respond_friend_request(p_friendship_id uuid, p_accept boolean) returns void`**. Addressee of a pending request only (`P0002` otherwise). `true` accepts; `false` deletes the pending row.
+
+**`remove_friend(p_friendship_id uuid) returns void`**. Either party of an accepted friendship; deletes the row.
+
+**`block_friend(p_friendship_id uuid) returns void`**. Either party, any status. The row becomes `blocked` by the caller and disappears for the other person. There is no unblock yet.
+
+**`list_friends()`** returns rows `friendship_id uuid, status text, direction text, display_name text, username text, current_streak int, level int, total_exp bigint, accuracy_30d numeric, cards_7d bigint`. `direction` is `'incoming'`/`'outgoing'` for pending rows, else null. Stats are filled only for accepted friends and only where the friend allows: `show_streak` -> `current_streak`, `show_level` -> `level` and `total_exp`, `show_accuracy` -> `accuracy_30d`, `show_weekly_cards` -> `cards_7d`; otherwise null. Blocked rows are listed only for the blocker, without stats.
+
+**`search_profiles(p_query text)`** returns up to 10 rows `username text, display_name text`, prefix match on usernames of searchable profiles, case-insensitive, excluding the caller and anyone blocked either way. The query is trimmed and must be 3-20 characters (`22023`).
+
+### Circles
+**`create_circle(p_name text) returns uuid`**: the name is trimmed and must pass the name filter (`22023`); at most 10 owned circles (`54000`). The caller joins as `owner`.
+
+**`rotate_circle_invite(p_circle_id uuid) returns text`**: owner only; returns the new 64-hex token, old links stop working.
+
+**`join_circle(p_token text) returns uuid`**: returns the circle id; idempotent for members; `P0002` for an unknown token; `54000` when the circle has 30 members.
+
+**`leave_circle(p_circle_id uuid) returns void`**: deletes the caller's membership. An owner hands the circle to the longest-standing member, or deletes the circle if alone.
+
+**`remove_circle_member(p_member_id uuid) returns void`**: owner only, not themselves (`22023`).
+
+**`get_circle(p_circle_id uuid) returns jsonb`**: members only (`P0002` otherwise).
+```jsonc
+{ "id": "uuid", "name": "text", "is_owner": true, "invite_token": "64 hex, owner only, else null",
+  "members": [{ "member_id": "uuid", "display_name": "text", "username": "text|null", "role": "owner|member",
+                "is_me": false, "current_streak": 3, "level": 2, "total_exp": 150,
+                "accuracy_30d": 0.8, "cards_7d": null }] }
+```
+Member stats follow the same `show_*` rules as friends (also for the caller's own entry; use `get_my_stats` for the full set).
+
+### Shares
+**`create_deck_share(p_deck_id uuid) returns text`**: own, not deleted deck (`P0002`); the title is the deck name cut to 40 characters and must pass the name filter (`22023`); at most 50 active shares (`54000`). Returns the token. The owner lists shares with `select id, deck_id, title, token, created_at, revoked_at from deck_shares`.
+
+**`revoke_deck_share(p_share_id uuid) returns void`**: owner only; idempotent.
+
+**`get_shared_deck(p_token text) returns jsonb`**: any signed-in user with a valid, unrevoked token for a deck that isn't deleted (`P0002` otherwise). Live content, no ids, user ids, owner name or progress, occlusion cards left out:
+```jsonc
+{ "deck": { "name": "text", "description": "text" },
+  "subDecks": [{ "key": "s1", "name": "text", "description": "text" }],
+  "cards": [{ "deckKey": null /* the shared deck */ | "s1", "type": "basic", "front": "text", "back": "text",
+              "wrong": ["..."] | null }] }
+```
+Sub decks are ordered by creation and keyed `s1`, `s2`, ...; cards by creation.
+
+### Reports
+**`submit_report(p_kind text, p_ref uuid, p_reason text, p_details text default null, p_token text default null) returns void`**. `p_reason`: `spam`, `harassment`, `inappropriate_name`, `inappropriate_content`, `other`. `p_details` <= 500 characters after trim. At most 20 per 24 hours (`54000`). The caller must be related to the target, else `P0002`:
+
+| `p_kind` | Reference |
+|---|---|
+| `friend` | `p_ref` = a friendship id the caller can see |
+| `circle_member` | `p_ref` = a `member_id` from `get_circle` (not the caller) |
+| `circle` | `p_ref` = a circle the caller belongs to and doesn't own |
+| `deck_share` | `p_token` = a valid share token; `p_ref` is ignored (pass null), since receivers never see share ids |
+
+The reported user is resolved on the server and never returned.
+
+## Import and export (step 3)
+Store: `importData(plan: ImportPlan): ImportResult` (`src/lib/store.ts`). Synchronous, one `commit`. It **plans again** from `plan.source` against the current snapshot (decks may have changed while the preview was open), adds the new decks and cards, bumps `updatedAt` of live decks that received cards, re-sorts decks and cards with `sortForDisplay` (memory order = reload order) and returns `ImportCounts & { deckId? }` (`deckId`: the deck a text import went into). Backup images must be written first with `writeBackupImages(backup)`.
+
+`src/lib/importExport.ts` (no store import, so no cycle):
+```ts
+type ImportSource = { kind: 'backup'; backup: Backup; keepProgress: boolean } | { kind: 'text'; rows: ParsedRow[]; target: TextTarget };
+type TextTarget = { deckId: Id } | { newDeck: { name: string; parentId?: Id } };
+interface ImportCounts { decks; cards; duplicates; alreadyThere; unreadable }
+interface ImportPlan { source: ImportSource; decks: Deck[]; cards: Card[]; counts: ImportCounts; deckId?: Id }
+planBackupImport(data, backup, { keepProgress, today, now }): ImportPlan
+planTextImport(data, rows, target, { today, now }): ImportPlan
+planImport(data, source, { today, now }): ImportPlan            // what importData calls
+parseBackup(text): { ok: true; backup: Backup } | { ok: false; message: string }
+writeBackupImages(backup): Promise<{ written; failed }>         // putImage only when absent
+exportBackup(data, { deckId?, today, now }): Promise<{ fileName; text; decks; cards }>
+exportDecks(data, deckId?)                                       // Export buttons: download + toast
+downloadFile(name, blob); cardKey(card); blobToDataUrl(blob); dataUrlToBlob(url); backupFileName(today, deckName?)
+```
+`src/lib/textImport.ts` (pure): `detectOptions(text, fileName?)`, `parseText(text, options): { rows, unreadable, extraColumns, anki }`.
+
+Rules:
+- Ids: UUIDs from a backup are kept (re-import is idempotent); others get a new `uid()` through one map (`parentId`, `deckId` follow). A live deck id merges (live name and description kept); a live card id is skipped (`alreadyThere`); a card whose deck is in neither is `unreadable`; a missing parent, or a parent that is itself a sub deck, makes the deck top-level. A card id that is only a tombstone is imported and wins (new `updatedAt`/`progressUpdatedAt = now`).
+- Duplicates: key `type \0 norm(front) \0 norm(back)` (+ `\0 wrong.map(norm).join('\u0001')` for mcq), `norm` = NFC, whitespace runs to one space, trimmed; case-sensitive, markup as written. Checked against the target deck's own live cards and earlier rows of the same import. Occlusion cards dedupe by id only.
+- Text cards: `id: uid()`, `createdAt: now + i`, `srs: newSrs(today)`. A new deck is only created when at least one card is new.
+
+### Backup file, version 1
+```jsonc
+{ "format": "capis-deck", "version": 1, "exportedAt": "<ISO>", "app": "Capi’s Deck",
+  "decks": [ { "id", "name", "description", "parentId"?, "createdAt" } ],          // display order
+  "cards": [ { "id", "deckId", "type", "front", "back", "occlusion"?, "wrong"?, "createdAt", "srs", "variantSrs"? } ],
+  "images": { "<imageId>": "data:image/png;base64,..." } }
+```
+Left out on purpose: `updatedAt`, `progressUpdatedAt`, `deletedAt`, tombstones, reviews, quizzes, notes, settings. File name `capis-deck[-<slug>]-YYYY-MM-DD.json`. Import checks: file up to 50 MB; `format` must match and `version` <= 1; deck name 1-200 after trim, description <= 2000; card type one of six, front/back <= 20000, mcq `wrong` exactly 3 strings <= 2000, occlusion shape checked; a bad `srs` resets to new; images must be `data:image/(png|jpeg|webp|gif);base64,` and <= 10 MB. Bad records and images are skipped and counted, never fatal; unknown fields are dropped.
 
 ## Environment
 `VITE_BACKEND=fake|supabase` (default `fake`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Read in one place (`src/lib/backend.ts`, step 5).

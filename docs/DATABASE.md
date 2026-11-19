@@ -31,24 +31,115 @@ As built in step 1 (`src/lib/repo/`):
 Occlusion image blobs and `wallpaper:custom`. Local only.
 
 ## Supabase (step 4)
-Migrations in `supabase/migrations/` (forward-only). How to apply: `docs/SUPABASE_SETUP.md`.
+Migrations in `supabase/migrations/` (forward-only, apply in name order). How to apply and test: `docs/SUPABASE_SETUP.md`. RLS is on for every table, including `private.blocked_words`. `anon` has no privileges on any table or function.
 
-| Table | Purpose | Client access |
+### Synced content (`20261119000200_content.sql`)
+Ids are the client's UUIDs. `updated_at` is the client clock (last-write-wins); a trigger clamps it to at most `now() + 5 minutes` and sets `server_updated_at = now()` on every insert and update (pull cursor). Deletes are tombstones (`deleted_at`).
+
+| `decks` | Type | Notes |
 |---|---|---|
-| `profiles` | display name, optional username, friend code, visibility flags | own row: select, update preference columns |
-| `decks` | deck content | own rows: select, insert, update (via `sync_push`, RLS applies) |
-| `cards` | card content (occlusion masks, no images) | own rows, same as decks |
-| `card_progress` | current schedule per card (`srs`, `variant_srs` jsonb) | own rows, same as decks |
-| `daily_stats` | per user, day and device: `cards_reviewed`, `correct`, `quizzes`, generated `exp_gained` | own rows: select; writes via `push_daily_stats`, `claim_guest_history` |
-| `guest_claims` | one guest-history claim per device | none directly |
-| `friendships` | pending / accepted / blocked | own rows: select (blocked rows only to the blocker); writes via RPC |
-| `circles`, `circle_members` | groups of up to 30 | own memberships: select; writes via RPC |
-| `deck_shares` | revocable share tokens | own rows: select; writes via RPC; content via `get_shared_deck(token)` |
-| `reports` | moderation reports | own rows: select; insert via RPC |
+| `id` | uuid pk | |
+| `user_id` | uuid not null | default `auth.uid()`, FK `auth.users` on delete cascade |
+| `parent_id` | uuid null | FK `(parent_id, user_id) -> decks (id, user_id)`; not equal to `id` |
+| `name` | text not null | 1-200 chars |
+| `description` | text not null default `''` | <= 2,000 chars |
+| `created_at`, `updated_at` | timestamptz not null | client values |
+| `deleted_at` | timestamptz null | tombstone |
+| `server_updated_at` | timestamptz not null | trigger only |
 
-Timestamps: `created_at`, `updated_at` (client clock, LWW, clamped to `now() + 5 min`), `deleted_at`, `server_updated_at` (trigger, pull cursor).
+Also `unique (id, user_id)`, the target of the composite FKs.
 
-Indexes: `(user_id, server_updated_at)` on synced tables, FK columns (`deck_id`, `parent_id`), `daily_stats (user_id, day)`, friendship and membership lookups.
+| `cards` | Type | Notes |
+|---|---|---|
+| `id` | uuid pk | |
+| `user_id` | uuid not null | as decks |
+| `deck_id` | uuid not null | FK `(deck_id, user_id) -> decks (id, user_id)` |
+| `type` | text not null default `basic` | `basic`, `reversed`, `cloze`, `occlusion`, `mcq`, `typein` |
+| `front`, `back` | text not null | <= 20,000 chars each |
+| `occlusion` | jsonb null | object, `pg_column_size` <= 32 KB (masks and sizes; the image stays local) |
+| `wrong` | jsonb null | array of <= 3 strings, each <= 2,000 chars |
+| `created_at`, `updated_at`, `deleted_at`, `server_updated_at` | | as decks |
 
-## Policy test plan
-`supabase/tests/rls_policies.sql`, run in `begin; ... rollback;`. Creates users A and B, then as each user checks: A can't select, update or soft-delete B's decks, cards, progress, stats, profile; A can't attach a card to B's deck; anon sees nothing; friend stats respect `show_*` flags; non-friends get nothing; share tokens work only while unrevoked; username search returns only searchable users' username and display name; daily caps and the date window reject bad rows. Step 4 writes it in full.
+| `card_progress` | Type | Notes |
+|---|---|---|
+| `card_id` | uuid pk | FK `(card_id, user_id) -> cards (id, user_id)` |
+| `user_id` | uuid not null | as decks |
+| `srs` | jsonb not null | object (the local `Srs`, camelCase keys kept), <= 2 KB |
+| `variant_srs` | jsonb not null default `{}` | object keyed by variant id (`rev`, `c2`, mask ids), <= 16 KB |
+| `updated_at` | timestamptz not null | = local `progressUpdatedAt` |
+| `deleted_at`, `server_updated_at` | | as decks |
+
+Per-user caps: 2,000 decks and 20,000 cards, tombstones included (they still use storage). A statement-level `AFTER INSERT` trigger checks them over the rows actually inserted, so an upsert that updates an existing row still works at the cap.
+
+### Daily totals (`20261119000300_daily_stats.sql`)
+| `daily_stats` | Type | Notes |
+|---|---|---|
+| `user_id` | uuid not null | default `auth.uid()` |
+| `device_id` | uuid not null | random per browser, not tied to the person |
+| `day` | date not null | >= 2020-01-01 |
+| `cards_reviewed` | int not null | <= 5,000 |
+| `correct` | int not null | 0 to `cards_reviewed` |
+| `quizzes` | int not null default 0 | 0 to 500, and <= `cards_reviewed` |
+| `exp_gained` | int, generated, stored | `correct*10 + (cards_reviewed-correct)*3 + quizzes*20 + 15 if cards_reviewed > 0` |
+| `updated_at` | timestamptz not null | server time |
+
+Primary key `(user_id, day, device_id)`. `exp_gained` is per device; totals add the +15 day bonus once per day across devices, like `xp.ts`.
+
+`guest_claims`: `user_id` and `device_id` (primary key together), `claimed_at`, `days` (rows the claim inserted).
+
+Server stats (`private.user_stats`), from `daily_stats` summed across devices per UTC day: `current_streak` (consecutive active days ending at the latest active day; 0 if that day is before `current_date - 2`), `longest_streak`, `total_exp`, `level` (largest n with `50*n*(n-1) <= total_exp`, at least 1), `accuracy_30d` (correct / reviewed over the last 30 days, 3 decimals, null if none), `cards_7d` (reviewed over the last 7 days).
+
+### Social (`20261119000100`, `20261119000400`, `20261119000500`)
+| Table | Columns | Notes |
+|---|---|---|
+| `profiles` | `id` (= auth user id), `display_name` (default `Learner`), `username` (unique, `^[a-z0-9_]{3,20}$`), `searchable` (false), `friend_code` (unique, 8 chars of `A-HJ-NP-Z2-9`), `show_streak`, `show_level`, `show_accuracy` (true), `show_weekly_cards` (false), `created_at`, `updated_at` | created by a trigger on `auth.users`; names pass `private.name_allowed` |
+| `friendships` | `id`, `requester_id`, `addressee_id`, `status` (`pending`/`accepted`/`blocked`), `blocked_by`, `created_at`, `updated_at` | one row per pair (unique on `least`/`greatest` of the two ids); `blocked_by` is set exactly when blocked |
+| `circles` | `id`, `owner_id`, `name`, `invite_token` (64 hex), `created_at`, `updated_at` | at most 10 owned per user |
+| `circle_members` | `id`, `circle_id`, `user_id`, `role` (`owner`/`member`), `joined_at` | unique `(circle_id, user_id)`, at most 30 per circle |
+| `deck_shares` | `id`, `owner_id`, `deck_id`, `token` (64 hex), `title`, `created_at`, `revoked_at` | FK `(deck_id, owner_id) -> decks`; at most 50 active per user |
+| `reports` | `id`, `reporter_id`, `target_kind`, `target_ref`, `target_user_id`, `reason`, `details` (<= 500), `created_at` | `target_user_id` resolved by `submit_report`, on delete set null |
+
+`private.blocked_words (word)` holds the server-side name filter list (RLS on, no grants).
+
+### What clients can read and write directly
+With column grants, `select *` fails through PostgREST, so always name the columns.
+
+| Table | select | insert | update | delete |
+|---|---|---|---|---|
+| `profiles` | own row, all columns | - | own row: `display_name`, `username`, `searchable`, `show_*` | - |
+| `decks` | own rows, all columns | own rows, all but `server_updated_at` | own rows: `parent_id`, `name`, `description`, `updated_at`, `deleted_at` | - |
+| `cards` | own rows, all columns | own rows, all but `server_updated_at` | own rows: `deck_id`, `type`, `front`, `back`, `occlusion`, `wrong`, `updated_at`, `deleted_at` | - |
+| `card_progress` | own rows, all columns | own rows, all but `server_updated_at` | own rows: `srs`, `variant_srs`, `updated_at`, `deleted_at` | - |
+| `daily_stats` | own rows, all columns | - | - | - |
+| `guest_claims` | - | - | - | - |
+| `friendships` | rows the caller is party to (blocked rows only for the blocker): `id`, `status`, `created_at`, `updated_at` | - | - | - |
+| `circles` | circles the caller owns or belongs to: `id`, `name`, `created_at`, `updated_at` | - | - | - |
+| `circle_members` | own membership rows, all columns | - | - | - |
+| `deck_shares` | own rows, all columns | - | - | - |
+| `reports` | own reports, all but `target_user_id` | - | - | - |
+
+Everything else goes through the RPCs in `docs/API.md`.
+
+### Indexes
+- `decks`, `cards`: `(user_id, server_updated_at, id)` for the pull keyset and RLS; `card_progress`: `(user_id, server_updated_at, card_id)`.
+- FKs: `decks (parent_id, user_id)`, `cards (deck_id, user_id)`, `deck_shares (deck_id, owner_id)`; `card_progress` uses its `card_id` primary key.
+- `daily_stats` and `guest_claims`: their primary keys (user first).
+- `profiles (username text_pattern_ops) where searchable` for prefix search; unique `username` and `friend_code`.
+- `friendships`: unique pair, `(requester_id, status)`, `(addressee_id, status)`, `(blocked_by)`.
+- `circles (owner_id)`, unique `invite_token`; `circle_members (user_id)`, unique `(circle_id, user_id)`.
+- `deck_shares (owner_id, revoked_at)`, unique `token`; `reports (reporter_id, created_at)`, `reports (target_user_id)`.
+
+## Policy tests
+`supabase/tests/rls_policies.sql` runs in one transaction that ends in `rollback`. It creates users A, B and C (plus 30 circle fillers) in `auth.users` and switches identity with `set local role` and `request.jwt.claims`. It checks:
+1. A's decks, cards, progress, daily stats and profile are invisible to B and to anon; anon can call no function.
+2. B can't update or soft-delete A's rows (0 rows), insert rows owned by A, attach cards or progress to A's deck or card, or change A's rows through `sync_push`.
+3. No client deletes or truncates; `server_updated_at`, `user_id`, `friend_code`, `profiles.id` and `exp_gained` are not writable; `daily_stats`, `guest_claims`, `friendships`, `circles`, `circle_members`, `deck_shares` and `reports` have no direct writes.
+4. `push_daily_stats` window, caps, row limit and monotonic values; `claim_guest_history` once per device with old days; `get_my_stats` streak, EXP, level, accuracy and 7-day cards.
+5. Friend stats appear only after acceptance and only as the `show_*` flags allow; non-friends and blocked users see nothing; a request to a blocker looks like a normal send.
+6. `search_profiles` finds only searchable users, returns only `username` and `display_name`, and treats `_` literally; the name filter rejects bad display names and usernames.
+7. Circles: token only for the owner, members only, owner-only removal, 31st member rejected, invite rotation, owner hand-over.
+8. Shares: a valid token works, a revoked one fails, the payload has no ids, owner name or progress, and occlusion cards are left out.
+9. RLS on every table in `public` and `private`; anon has no table privileges; clients can't delete.
+10. No function in `public` or `private` is executable by anon; every security definer function has `search_path=""`; the private stat helpers aren't executable by clients.
+
+It also covers LWW ordering, the `updated_at` clamp, the deck cap, input validation and reports.

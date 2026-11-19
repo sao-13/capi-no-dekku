@@ -1,0 +1,63 @@
+# Supabase setup
+
+How to create the server side of Capi's Deck on a Supabase project. The app works without any of this: `VITE_BACKEND=fake` (the default) never touches the network. Use a **test** project first.
+
+No real project refs, URLs or keys belong in this repo. Placeholders below: `your-project-ref`, `sb_publishable_...`.
+
+## 1. Apply the migrations
+
+The files in `supabase/migrations/` are forward-only and must run **in this order**, each once:
+
+1. `20261119000100_base_profiles.sql`: schema `private`, name filter, shared triggers, `profiles` and the signup trigger on `auth.users`
+2. `20261119000200_content.sql`: `decks`, `cards`, `card_progress`, per-user caps, `sync_push`
+3. `20261119000300_daily_stats.sql`: `daily_stats`, `guest_claims`, `push_daily_stats`, `claim_guest_history`, `get_my_stats`
+4. `20261119000400_social.sql`: `friendships`, `circles`, `circle_members` and the friend and circle RPCs
+5. `20261119000500_shares_reports.sql`: `deck_shares`, `reports` and their RPCs
+
+**SQL editor:** Dashboard > SQL Editor > New query. Paste the whole of file 1, run it, then file 2, and so on. Each file should finish with "Success. No rows returned".
+
+**CLI (alternative):** with the Supabase CLI linked to the project (`supabase link --project-ref your-project-ref`), run `supabase db push`. It applies the files in `supabase/migrations/` in name order and records them.
+
+Re-running a file that already ran is not supported. Later changes go in new files.
+
+## 2. Run the policy tests
+
+`supabase/tests/rls_policies.sql` checks row level security and every RPC. It creates throwaway users and data inside one transaction and ends with `rollback`, so it leaves nothing behind.
+
+**Pass = the script runs to the end with no error.** A failure stops at the first error whose message starts with `FAIL` and names the check. The row `ALL RLS TESTS PASSED` is selected just before the final `rollback`. psql and clients that show every result display it, but the SQL editor (and tools that return only the last statement's result) may show only the empty result of `rollback`. That is still a pass.
+
+- **SQL editor:** paste the whole file and run it. Check the error panel, not just the grid.
+- **psql:** `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_policies.sql` (connection string from the dashboard, never committed). Without `ON_ERROR_STOP=1` psql keeps going after a failed check.
+- Don't run it with `supabase test db`: that command expects pgTAP files.
+
+Run it as the role that applied the migrations (the editor's default `postgres` role). It switches to the `authenticated` and `anon` roles itself.
+
+## 3. Auth settings
+
+Dashboard > Authentication:
+
+- **Sign In / Providers:** Email enabled, magic link (OTP) sign-in on. Google stays off (the app's Google button is hidden behind a flag).
+- **URL Configuration:** Site URL = the app origin, for example `http://localhost:5173` while developing, later the deployed origin. Add every origin the app runs on to Redirect URLs, for example `http://localhost:5173/**` and `http://localhost:4173/**` (preview).
+- **Email templates:** the default magic link template works. Keep it free of tracking links.
+
+New users get a `profiles` row from the `capi_deck_on_auth_user_created` trigger. A `display_name` in the sign-up metadata is used when it passes the name filter, otherwise the name is "Learner".
+
+## 4. Point the app at Supabase
+
+Create `.env.local` in the repo root (git-ignored, never commit it or paste its values anywhere):
+
+```
+VITE_BACKEND=supabase
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=sb_publishable_...
+```
+
+Only the project URL and the public publishable (anon) key go here. The app never uses a secret key. Restart `npm run dev` after changing it. Set `VITE_BACKEND=fake` (or remove the line) to go back to local-only mode.
+
+## 5. Checklist
+
+- [ ] Five migrations applied in order without errors
+- [ ] `rls_policies.sql` returns `ALL RLS TESTS PASSED`
+- [ ] Database > Advisors (security) shows no "RLS disabled" or "function search_path mutable" findings for these tables and functions. Expect informational notes about security definer functions in `public`: they are intentional (see `docs/SECURITY.md`).
+- [ ] Magic link sign-in works from the app origin
+- [ ] `.env.local` has `VITE_BACKEND=supabase` and the two public values

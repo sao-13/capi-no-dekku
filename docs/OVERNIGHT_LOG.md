@@ -53,3 +53,9 @@ Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test 
 - Checker fix: `push_daily_stats` capped per device but device ids were unlimited, so EXP was unbounded; now locks the profile row and caps per-day totals across devices (5000 cards, 500 quizzes). Test added.
 - Accepted by design: guest claims can still inflate EXP (5 devices x 3650 days, capped); friend-code guesses aren't rate limited (40-bit codes); no unblock; soft-deleted rows count toward caps. Keep Anonymous sign-ins OFF in Supabase Auth (anonymous users get the `authenticated` role).
 - Note for step 5: `server_updated_at = now()` is transaction start time; pull with a few seconds of cursor overlap.
+
+## Applying migrations to the test project: NOT applied (permission declined)
+- Confirmed the MCP points at the test project and it was still empty (no tables, no migrations).
+- `apply_migration` for `20261119000100_base_profiles` returned "declined" at the permission prompt. Nothing ran. Treated as a user decision: no retry, no workaround via `execute_sql`, migrations 2-5 not attempted.
+- So the live RLS test and Supabase advisors have NOT been run; the schema is verified only on PGlite. Moved to the morning checklist (paste via docs/SUPABASE_SETUP.md, or allow `apply_migration` and ask for it). Note before approving: migration 1 creates a `private` schema and a trigger on `auth.users` (profile row per signup).
+- Steps 5-7 continue against the fake backend (`VITE_BACKEND=fake`).

@@ -66,3 +66,8 @@ Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test 
 - Build OK, tests 75/75. Checker browser run: paste TSV + Quizlet text import, re-import adds 0, Export all -> clear -> import offline restores decks/sub deck/cards across reload, keyboard (Escape, focus return), light/dark, 390px, no console errors.
 - Skipped: Anki .apkg (needs sql.js ~1 MB WASM; newer Anki uses zstd that fflate can't read). Workaround shown in the dialog: Anki > Export > Notes in Plain Text.
 - Minor: "Keep study progress" checkbox reuses `.check` styled in Customize.css; a hand-made backup with non-UUID ids re-adds on each import.
+
+## Briefs for steps 5 and 6 (planner)
+- Step 5: Dexie outbox keyed `table:id` written in the same transaction as the record (only once an account is linked); pull with 30 s cursor overlap; tombstones keep a small stub (content cleared) so deleting frees space; rows over server caps held back client-side.
+- Step 6: email magic link (PKCE) to site root; cached auth state so first paint never waits; sync indicator in sidebar/topbar, hidden for guests; Account section at the top of Customize; fake auth only in dev builds.
+- Known issue (decision: accept for now): a backup imported from ANOTHER user's export keeps that user's UUIDs, which the server's `sync_push` skips. Step 5 retries twice, then marks those rows "can't sync" and shows them; they stay local, nothing is lost. Proper fix (fresh ids for foreign backups, or `sync_push` returning skipped ids and the client re-keying) is left for the morning.

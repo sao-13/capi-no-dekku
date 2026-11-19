@@ -36,6 +36,11 @@ As built in step 1 (`src/lib/repo/`):
 
 Signing out removes `margin:account` and the supabase session only. Decks, the outbox and Dexie `meta.syncOwner` stay, so signing back in with the same account pushes what changed meanwhile, and a different account gets the `blocked` sync state.
 
+### localStorage, social (step 7)
+- `margin:social:cache`: `{ "v": 1, "userId": uuid, "savedAt": ms, "profile": MyProfile, "friends": FriendRow[] }`, written after each successful load of the profile and friends list. Only accepted friends and pending requests (names, usernames and allowed stats); no blocked rows, circles, shares or tokens other than the own friend code. Read only when `userId` is the signed-in person; removed on sign-out or a switch to another account.
+- `margin:social:pending`: `{ "kind": "friend" | "circle" | "share", "value": string, "savedAt": ms }`, a link a guest opened before signing in. Expires after 24 hours; removed once used or dismissed.
+- DEV fake mode only: `margin:fake-social` (the FakeSocialServer's profiles, friendships, circles, shares and reports).
+
 ### IndexedDB `margin-images`
 Occlusion image blobs and `wallpaper:custom`. Local only.
 

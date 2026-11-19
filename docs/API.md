@@ -79,7 +79,7 @@ Rows are exactly what `sync_push` takes (below); pulled rows add `server_updated
 interface Profile { displayName: string }        // '' = no name, shown as "Learner"
 getProfile(): Profile; useProfile(): Profile; shownName(p?): string
 checkDisplayName(name): { ok: true; name } | { ok: false; message }   // trimmed, 1-40 characters, no control characters
-setDisplayName(name): { ok: true } | { ok: false; message }           // "Use 1 to 40 characters." / "Use letters, numbers and spaces only."
+setDisplayName(name): { ok: true } | { ok: false; message }           // "Use 1 to 40 characters." / "Use letters, numbers and spaces only." / "Try a different name." (checkName from nameFilter.ts)
 ```
 
 ### Auth clients (`src/lib/authClients.ts`)
@@ -119,6 +119,66 @@ statusText(status: SyncStatus): string | null                          // the sy
 - `SyncStatus` (`components/SyncStatus.tsx`): sidebar `.side-foot` above Customizations, and `compact` in `.topbar-actions` before the Customizations icon. Renders nothing for guests, `unavailable` or sync `off`. One `aria-live="polite"` region speaks on the way into offline, error or blocked and back to synced after one of those. `RefreshCw` spins only with `prefers-reduced-motion: no-preference` and not in No fluff. Not in `FocusLayout`.
 - `AccountSection` (`components/AccountSection.tsx`): first section of Customizations, `id="account"`. `SHOW_GOOGLE = false` hides the disabled Google button.
 - `SignInGate` (`components/SignInGate.tsx`): `<SignInGate feature="Friends">{children}</SignInGate>` renders children when `requireAccount()` allows, else a `.notice` "Sign in to use this" with the reason.
+
+## Social (step 7, `src/lib/social/`)
+Online only, signed-in only. Pages use the store in `social/index.ts`; only `supabaseSocial.ts` touches supabase-js (types only, the client comes from `getSupabase()`).
+
+### SocialApi (`social/api.ts`, rows in `social/types.ts`)
+One call per method. Every failure is a `SocialError { kind: 'offline' | 'auth' | 'invalid' | 'not_found' | 'limit' | 'other'; code? }` (check it with `isSocialError`, by shape).
+```ts
+getMyProfile(): Promise<MyProfile>            // from('profiles').select('display_name, username, searchable, friend_code, show_streak, show_level, show_accuracy, show_weekly_cards').eq('id', userId).single()
+updateMyProfile(patch): Promise<void>         // from('profiles').update({ username?, searchable?, show_*? }).eq('id', userId)
+getMyStats(): Promise<MyStats>                // rpc('get_my_stats'), first row
+listFriends(): Promise<FriendRow[]>           // rpc('list_friends')
+sendFriendRequest({ code } | { username })    // rpc('send_friend_request', { p_code }) or ({ p_username }), never both -> 'sent' | 'accepted' | 'already_friends'
+respondFriendRequest(id, accept)              // rpc('respond_friend_request', { p_friendship_id, p_accept })
+removeFriend(id) / blockFriend(id)            // rpc('remove_friend' | 'block_friend', { p_friendship_id })
+searchProfiles(query)                         // rpc('search_profiles', { p_query }) -> { username, displayName }[]
+listCircles()                                 // from('circles').select('id, name').order('name')
+createCircle(name) -> id                      // rpc('create_circle', { p_name })
+getCircle(id) -> CircleDetail                 // rpc('get_circle', { p_circle_id })
+rotateCircleInvite(id) -> token               // rpc('rotate_circle_invite', { p_circle_id })
+joinCircle(token) -> id                       // rpc('join_circle', { p_token })
+leaveCircle(id)                               // rpc('leave_circle', { p_circle_id })
+removeCircleMember(memberId)                  // rpc('remove_circle_member', { p_member_id })
+listMyShares()                                // from('deck_shares').select('id, deck_id, title, token, created_at, revoked_at').is('revoked_at', null).order('created_at', { ascending: false })
+createDeckShare(deckId) -> token              // rpc('create_deck_share', { p_deck_id })
+revokeDeckShare(shareId)                      // rpc('revoke_deck_share', { p_share_id })
+getSharedDeck(token) -> SharedDeck            // rpc('get_shared_deck', { p_token })
+submitReport({ kind, ref, reason, details?, token? })  // rpc('submit_report', { p_kind, p_ref, p_reason, p_details, p_token }); deck_share sends p_ref null
+```
+`numeric` and `bigint` values arrive as strings or numbers and are converted with `Number()`; null stays null.
+
+Client error mapping, `toSocialError(error, status)` (pure): `navigator.onLine === false` or a thrown `TypeError`/`AbortError` -> `offline`. Then by SQLSTATE: `42501`, `PGRST301`, `PGRST303` -> `auth`; `22023`, `23514`, `23505` -> `invalid` (code kept); `P0002` -> `not_found`; `54000` -> `limit`. The code is checked before the HTTP status, because PostgREST answers `P0002` and `54000` with 500. Then HTTP 0, 408 and 5xx -> `offline`; 401 -> `auth`; 429 -> `limit`; anything else -> `other`. Server messages never reach the UI: each action picks its own words by kind.
+
+`FakeSocialServer(remote: FakeServer, { persistKey? })` mirrors the SQL bodies in memory: `.as(userId)`, `ensureProfile(userId, name?)`, `failNext(method, kind)`, `offline(bool)`, `reports`. Decks, cards, stats and the clock come from the `FakeServer` (`rows()`, `userStats()`, `clock`), so a share needs a deck that has synced there.
+
+### Store (`social/index.ts`)
+```ts
+socialGate(account, online): { mode: 'unavailable' } | { mode: 'guest' } | { mode: 'offline'; userId } | { mode: 'online'; userId }
+useSocialGate(); useOnline(); useSocial(): SocialState; getSocialState()
+refreshSocial(): Promise<void>                // profile, stats, friends, circles, shares in parallel; one failure doesn't blank the others
+useSocialAutoRefresh(enabled)                 // Friends page: on mount, on 'online', on focus after 60 s; no polling
+configureSocialApi(factory | null)            // tests; null = choose from the environment again
+// actions return { ok: true; value } | { ok: false; kind; code?; message } and reload what they changed:
+// sendFriendRequest, respondFriendRequest, removeFriend, blockFriend, searchUsernames, setPrivacy (optimistic, reverts on failure),
+// saveUsername (blank clears it and turns search off), createCircle, loadCircle, rotateCircleInvite, joinCircle (+ the circle's name),
+// leaveCircle, removeCircleMember, refreshShares, createDeckShare, revokeDeckShare, getSharedDeck, submitReport
+formatSavedAt(savedAt, now); savePendingLink(kind, value) /* guests only */; getPendingLink(); clearPendingLink()
+extractToken(text); cleanCode(raw); isToken(t); friendInviteLink(code); circleInviteLink(token); shareLink(token); copyText(text)
+```
+- API choice, lazy and per user id (reset when the account changes; a missing API is never kept): supabase with a client -> `SupabaseSocial`; fake in DEV -> one `FakeSocialServer` over `getFakeServer()` from `auth.ts` (persisted under `margin:fake-social`, the profile named with `shownName()`); otherwise none.
+- Guests and `unavailable` never call anything. Offline, actions fail at once with "You’re offline. Try again when you’re back online." and refreshes keep what is shown.
+- `onAccountChange` (from `auth.ts`) drops the state and the API, and removes the cache, on sign-out or a switch to another user.
+
+### Share helpers (`social/share.ts`, pure)
+`shareTitle(name)`: trim, first 40 code points, trim (same as the SQL). `sharedDeckToBackup(shared, { now })` builds a version 1 backup with fresh `uid()`s for the deck, sub decks and cards: the shared deck top-level, sub decks parented to it, cards placed by `deckKey` (unknown keys dropped), `createdAt = now + i`, no `srs`, no images. `prepareSharedCopy(shared, { now })` runs it through `parseBackup` and returns `{ backup, deckId, skipped }`. The page imports it with `importData(planImport(data, { kind: 'backup', backup, keepProgress: false }, ...))`, building it again for every copy.
+
+### Names (`src/lib/nameFilter.ts`, pure)
+`BLOCKED_WORDS` (the 17 seeded words, same order; a test compares them with the SQL), `NAME_MAX = 40`, `REPORT_DETAILS_MAX = 500`, `nameProblem(raw)`, `checkName(raw)`, `usernameProblem(raw)`, `checkUsername(raw)`. Same rules as `private.name_allowed`. `profile.ts` `checkDisplayName` uses `checkName`, so display names get the word check too, before any server call.
+
+### UI
+`pages/Friends.tsx` (states by `useSocialGate()`), `pages/SharedDeck.tsx` (route `/share/:token`, document title "Shared deck"), `components/FriendRow.tsx`, `CircleCard.tsx`, `ReportDialog.tsx`, `ShareDeckDialog.tsx` (DeckDetail's "Share deck" button, shown unless accounts are `unavailable`).
 
 ## Supabase (step 4)
 Every function below is executable by `authenticated` only (never `anon`) and raises SQLSTATE `42501` "not signed in" without a session. Call them with `supabase.rpc('name', { p_...: ... })`. All definer functions use `search_path = ''`.

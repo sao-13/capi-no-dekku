@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { checkName } from './nameFilter';
 
 /** Guest profile. Synchronous (localStorage) so the name renders on first paint. */
 export interface Profile {
@@ -34,15 +35,10 @@ export const getProfile = (): Profile => profile;
 
 export const shownName = (p: Profile = profile): string => p.displayName.trim() || DEFAULT_NAME;
 
-// Same rules as the server's name_allowed, minus the word list.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-
+/** The server's name_allowed rules (nameFilter.ts), including the word list. */
 export function checkDisplayName(name: string): { ok: true; name: string } | { ok: false; message: string } {
-  const trimmed = name.trim();
-  const length = [...trimmed].length;
-  if (length < 1 || length > 40) return { ok: false, message: 'Use 1 to 40 characters.' };
-  if (CONTROL.test(trimmed)) return { ok: false, message: 'Use letters, numbers and spaces only.' };
-  return { ok: true, name: trimmed };
+  const checked = checkName(name);
+  return checked.ok ? { ok: true, name: checked.value } : checked;
 }
 
 export function setDisplayName(name: string): { ok: true } | { ok: false; message: string } {

@@ -1,0 +1,46 @@
+.circle-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.circle-card {
+  border-bottom: 1px solid var(--border);
+}
+
+.circle-card-title {
+  font-size: var(--fs-md);
+}
+
+.circle-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s1) 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.circle-card-head:hover {
+  color: var(--accent-ink);
+}
+
+.circle-card-chevron {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.circle-card-head[aria-expanded='true'] .circle-card-chevron {
+  transform: none;
+}
+
+.circle-card-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: 0 0 var(--s2);
+}

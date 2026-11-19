@@ -100,13 +100,22 @@ async function loadAccountName() {
   }
 }
 
+let fakeServer: FakeServer | null = null;
+
+/** DEV fake mode: the one FakeServer behind fake auth, sync and social, made on first use. null otherwise. */
+export function getFakeServer(): FakeServer | null {
+  if (!devFake()) return null;
+  if (!fakeServer) {
+    fakeServer = new FakeServer({ persistKey: FAKE_REMOTE_KEY });
+    configureFakeRemote(fakeServer);
+  }
+  return fakeServer;
+}
+
 function pickClient(): Promise<AuthClient | null> {
   if (BACKEND === 'supabase') return getSupabase().then((supabase) => (supabase ? new SupabaseAuthClient(supabase) : null));
-  if (devFake()) {
-    const server = new FakeServer({ persistKey: FAKE_REMOTE_KEY });
-    configureFakeRemote(server);
-    return Promise.resolve(new FakeAuthClient(server, { persistKey: FAKE_SESSION_KEY }));
-  }
+  const server = getFakeServer();
+  if (server) return Promise.resolve(new FakeAuthClient(server, { persistKey: FAKE_SESSION_KEY }));
   return Promise.resolve(null);
 }
 
@@ -252,6 +261,9 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+/** Runs on every account change (social clears its cache on sign-out). */
+export const onAccountChange = (listener: () => void): (() => void) => subscribe(listener);
 
 export function useAccount(): Account {
   return useSyncExternalStore(subscribe, getAccount);

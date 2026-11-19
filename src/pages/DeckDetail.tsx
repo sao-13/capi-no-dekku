@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, CopyPlus, Download, FileUp, FolderOpen, FolderPlus, ListChecks, NotebookPen, Pencil, Play, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, CopyPlus, Download, FileUp, FolderOpen, FolderPlus, ListChecks, NotebookPen, Pencil, Play, RotateCcw, Search, Share2, Trash2, Upload, X } from 'lucide-react';
 import { CardEditor } from '../components/CardEditor';
 import { CardSummary } from '../components/CardContent';
 import { draftFromCard, draftToInput, emptyDraft, nextDraft, validateDraft, type CardDraft } from '../lib/draft';
@@ -9,6 +9,8 @@ import { EmptyState } from '../components/EmptyState';
 import { ConfirmDialog } from '../components/Dialog';
 import { DeckFormDialog } from '../components/DeckFormDialog';
 import { ImportDialog } from '../components/ImportDialog';
+import { ShareDeckDialog } from '../components/ShareDeckDialog';
+import { useAccount } from '../lib/auth';
 import { exportDecks } from '../lib/importExport';
 import { deckCounts } from '../components/DeckTable';
 import { DeckTiles } from '../components/DeckTiles';
@@ -35,6 +37,8 @@ function DeckPage({ deckId }: { deckId: string }) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [addingSub, setAddingSub] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const account = useAccount();
   const [filter, setFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CardCategory | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
@@ -137,6 +141,12 @@ function DeckPage({ deckId }: { deckId: string }) {
               <Download size={16} aria-hidden="true" />
               Export deck
             </button>
+            {account.status !== 'unavailable' && (
+              <button type="button" className="btn btn-quiet" onClick={() => setSharing(true)}>
+                <Share2 size={16} aria-hidden="true" />
+                Share deck
+              </button>
+            )}
             {summary.studied > 0 && (
               <button type="button" className="btn btn-quiet" onClick={() => setConfirmingReset(true)}>
                 <RotateCcw size={16} aria-hidden="true" />
@@ -312,6 +322,7 @@ function DeckPage({ deckId }: { deckId: string }) {
       </p>
 
       <ImportDialog open={importing} onClose={() => setImporting(false)} deckId={deck.id} />
+      {account.status !== 'unavailable' && <ShareDeckDialog open={sharing} onClose={() => setSharing(false)} deck={deck} />}
       <DeckFormDialog
         open={editing}
         mode="edit"

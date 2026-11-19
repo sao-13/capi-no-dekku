@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { openTab } from '../test/fixtures';
+import { todayKey } from './dates';
 import type { AppData, Card, Deck } from './types';
 
 /** A Map-backed localStorage, so "clearing" the browser doesn't depend on the setup file. */
@@ -176,7 +177,7 @@ describe('backup import rules', () => {
     const second = await freshBrowser();
     await importBackup(second, exported.text, false);
     for (const card of second.store.getSnapshot().data.cards) {
-      expect(card.srs).toEqual({ box: 0, due: '2026-11-19', reps: 0, lapses: 0, lastReviewed: null });
+      expect(card.srs).toEqual({ box: 0, due: todayKey(), reps: 0, lapses: 0, lastReviewed: null });
       expect(card.variantSrs).toBeUndefined();
     }
   });

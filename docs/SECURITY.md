@@ -76,6 +76,16 @@ Server values (enforced by CHECK constraints and RPCs):
 - The default build (`VITE_BACKEND` unset) has no working sign-in: the fake auth client runs only in `npm run dev`, and supabase-js is loaded only in supabase mode. Emails and tokens are never logged.
 - New localStorage keys: `margin:profile`, `margin:account`, DEV fake only `margin:fake-remote` and `margin:fake-session`, plus supabase-js's `sb-<ref>-auth-token` (and its code verifier) in supabase mode. See `docs/DATABASE.md`.
 
+## Social (step 7)
+- Online only and signed-in only. Guests and builds without accounts make no social calls; the default build has no social API at all (the fake one runs only in `npm run dev`), and supabase-js still loads only in supabase mode.
+- The client name filter (`src/lib/nameFilter.ts`) mirrors `private.name_allowed` and the 17 seeded `private.blocked_words` for display names, usernames, circle names and share titles. It only saves a round trip: the server stays the authority, and a test fails if the word list drifts from the SQL. Messages never echo the matched word.
+- Server error messages never reach the UI; each action picks its own words by error kind.
+- Other people appear only with display name, username and the stats their `show_*` flags allow. The UI shows nothing for a hidden stat (no placeholder), so hiding reveals nothing beyond the flag. Friendship, member and share ids are the only handles; no other user's UUID or email is requested or stored.
+- Cache: `margin:social:cache` keeps the own profile (with the own friend code) and the accepted friends and pending requests, with their names and allowed stats, in this browser until sign-out or a switch to another account (then it is removed). No blocked rows, circle members, share links or other tokens. It is shown read-only while offline.
+- Link tokens in URLs: share links (`/share/<token>`) and circle invites (`/friends?join=<token>`) carry the token in the address, so it ends up in browser history and wherever the link is pasted. Anyone signed in who has a link can use it until it is revoked (share) or renewed (circle). Tokens never go into document titles, toasts or logs; `/share/:token` is titled "Shared deck", and `?add=`/`?join=` are removed from the address once read.
+- A guest who opens an invite or share link gets it kept in `margin:social:pending` for 24 hours, so it survives the magic-link sign-in. It is never applied automatically: the signed-in Friends page asks first.
+- A shared deck becomes the receiver's own copy with fresh ids, checked by step 3's backup rules (`parseBackup`) before import. Shared text renders through the markup renderer, never as HTML. Share content is live until revoked: later edits by the owner show to anyone who opens the link.
+
 ## Client
 - No `dangerouslySetInnerHTML` with user or shared content (shared decks render through the existing markup renderer).
 - Share and invite tokens are random (>= 128 bits) and revocable.

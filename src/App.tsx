@@ -9,6 +9,7 @@ import { Quiz } from './pages/Quiz';
 import { Progress } from './pages/Progress';
 import { Studio } from './pages/Studio';
 import { Friends } from './pages/Friends';
+import { SharedDeck } from './pages/SharedDeck';
 import { Customize } from './pages/Customize';
 import { NotFound } from './pages/NotFound';
 import { PwaUpdates } from './components/PwaUpdates';
@@ -33,6 +34,7 @@ export function App() {
           <Route path="studio" element={<Studio />} />
           <Route path="import" element={<Navigate to="/studio" replace />} />
           <Route path="friends" element={<Friends />} />
+          <Route path="share/:token" element={<SharedDeck />} />
           <Route path="customize" element={<Customize />} />
           <Route path="*" element={<NotFound />} />
         </Route>

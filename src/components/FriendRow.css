@@ -1,0 +1,44 @@
+.friend-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.friend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.friend-row-main {
+  display: grid;
+  gap: var(--s1);
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.friend-row-name {
+  overflow-wrap: anywhere;
+}
+
+.friend-row-display {
+  font-size: var(--fs-md);
+}
+
+.friend-row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.friend-row-private {
+  font-size: var(--fs-sm);
+}
+
+.friend-row-actions {
+  flex: 0 1 auto;
+}

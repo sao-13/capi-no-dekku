@@ -1,3 +1,7 @@
+.friends {
+  max-width: var(--content-max);
+}
+
 .friends-why {
   max-width: 58ch;
   color: var(--muted);
@@ -10,4 +14,82 @@
   font-family: var(--font-cute);
   font-size: var(--fs-xl);
   color: var(--text);
+}
+
+.friends-code {
+  font-family: var(--font-sans);
+  font-size: var(--fs-xl);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.friends-code-skeleton {
+  display: block;
+  width: 12rem;
+  max-width: 100%;
+  height: var(--s5);
+}
+
+.friends-skeleton {
+  display: block;
+  width: 100%;
+  height: var(--s5);
+}
+
+.friends-head-aside {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.friends-notice-body {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.friends-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.friends-inline > .input,
+.friends-inline > .friends-at {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.friends-at {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.friends-search.search-field {
+  width: 100%;
+  max-width: 28rem;
+}
+
+.friends-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+}
+
+.friends-fieldset {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.friends-forms {
+  display: grid;
+  gap: var(--s2);
 }

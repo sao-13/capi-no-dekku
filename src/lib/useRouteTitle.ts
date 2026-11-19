@@ -22,6 +22,9 @@ export function useRouteTitle() {
   const deckMatch = session ?? matchPath('/decks/:deckId', pathname);
   if (/^\/*$/.test(pathname)) {
     title = pageTitle();
+  } else if (matchPath('/share/:token', pathname)) {
+    // Never the token: titles end up in history and tab lists.
+    title = pageTitle('Shared deck');
   } else if (deckMatch && (!session || session.params.mode === 'study' || session.params.mode === 'quiz')) {
     const deck = decks.find((d) => d.id === deckMatch.params.deckId);
     if (!deck) title = pageTitle('Deck not found');

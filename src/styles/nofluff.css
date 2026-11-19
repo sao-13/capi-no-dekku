@@ -51,6 +51,12 @@
   box-shadow: none;
 }
 
+/* The sync indicator's icon stays still while syncing. */
+:root[data-fluff='off'] .sync-status.is-syncing svg,
+:root[data-fluff='off'] .sync-status-compact.is-syncing svg {
+  animation: none;
+}
+
 /* Things only shown to serious users */
 .serious-only {
   display: none;

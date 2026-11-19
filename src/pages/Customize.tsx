@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ImagePlus, Monitor, Moon, MoonStar, Sun } from 'lucide-react';
 import { customWallpaperUrl, FONTS, hasCustomWallpaper, setCustomWallpaper, update, useSettings, WALLPAPERS, type ThemePref } from '../lib/settings';
 import { showToast } from '../lib/toast';
+import { AccountSection } from '../components/AccountSection';
 import './Customize.css';
 
 const THEMES: { id: ThemePref; label: string; icon: typeof Sun }[] = [
@@ -51,6 +52,8 @@ export function Customize() {
         <h1>Customizations</h1>
         <p className="page-lede">Make the desk yours. Changes apply straight away and are saved in this browser.</p>
       </header>
+
+      <AccountSection />
 
       <section className={`nofluff-card${s.noFluff ? ' is-on' : ''}`} aria-labelledby="nofluff-heading">
         <div>

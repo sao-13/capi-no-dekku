@@ -15,15 +15,18 @@ import './styles/ui.css';
 import './styles/nofluff.css';
 import './lib/settings';
 import { hydrate } from './lib/store';
+import { initAuth } from './lib/auth';
 import { App } from './App';
 
 // Decks load from IndexedDB once, before the first render; after that every read is synchronous.
 hydrate()
   .catch(console.error)
-  .finally(() =>
+  .finally(() => {
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <App />
       </StrictMode>,
-    ),
-  );
+    );
+    // After hydrate (sync needs the repository); nothing waits for auth or the network.
+    void initAuth();
+  });

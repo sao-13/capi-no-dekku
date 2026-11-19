@@ -67,6 +67,15 @@ Server values (enforced by CHECK constraints and RPCs):
 - Applied to the TEST project only, by the dispatcher, and logged in `docs/OVERNIGHT_LOG.md`.
 - RLS tests run inside `begin; ... rollback;` so they leave no data.
 
+## Accounts and sessions (step 6)
+- Sign-in is an email magic link with PKCE (`flowType: 'pkce'`): the link carries a one-time code that only the browser holding the matching verifier (`sb-<ref>-auth-token-code-verifier`) can exchange, so a forwarded or intercepted link is useless elsewhere. The link returns to the site root; after `initAuth()` settles, `code`, `error`, `error_code` and `error_description` are removed from the address bar.
+- The session (access and refresh tokens) lives in localStorage under supabase-js's own key `sb-<ref>-auth-token`. `margin:account` caches only `{ userId, email }` so the UI knows the state before supabase-js loads; it is never used to authorize anything.
+- Sign-out uses `scope: 'local'`: this browser's session is removed first, so it works offline. Local decks stay.
+- A failed token refresh (offline) never signs anyone out; only an explicit `SIGNED_OUT` event or no stored session does.
+- What is sent at sign-up: the email (to Supabase Auth) and, only if the guest has set one, the display name as `display_name` metadata, once. Guests send nothing; their name never leaves the browser before sign-in. No other metadata.
+- The default build (`VITE_BACKEND` unset) has no working sign-in: the fake auth client runs only in `npm run dev`, and supabase-js is loaded only in supabase mode. Emails and tokens are never logged.
+- New localStorage keys: `margin:profile`, `margin:account`, DEV fake only `margin:fake-remote` and `margin:fake-session`, plus supabase-js's `sb-<ref>-auth-token` (and its code verifier) in supabase mode. See `docs/DATABASE.md`.
+
 ## Client
 - No `dangerouslySetInnerHTML` with user or shared content (shared decks render through the existing markup renderer).
 - Share and invite tokens are random (>= 128 bits) and revocable.

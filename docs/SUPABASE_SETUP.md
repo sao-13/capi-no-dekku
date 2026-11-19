@@ -40,6 +40,16 @@ Dashboard > Authentication:
 - **URL Configuration:** Site URL = the app origin, for example `http://localhost:5173` while developing, later the deployed origin. Add every origin the app runs on to Redirect URLs, for example `http://localhost:5173/**` and `http://localhost:4173/**` (preview).
 - **Email templates:** the default magic link template works. Keep it free of tracking links.
 
+Before switching the app to Supabase (morning checklist for step 6):
+
+- [ ] **URL Configuration:** Site URL and Redirect URLs include `http://localhost:5173` and `http://localhost:4173` (already done). Add the production origin when the app is deployed. The magic link returns to the site root, so no callback path is needed.
+- [ ] **Email provider** on, **Confirm email** on.
+- [ ] **Anonymous sign-ins off.** Anonymous users get the `authenticated` role, so they would pass every `to authenticated` policy.
+- [ ] **SMTP:** the built-in email sender is rate-limited (a few emails per hour, which shows up in the app as "Too many links were sent just now"). Set up custom SMTP before real use.
+- [ ] Know that PKCE links only work in the browser that asked for them (the app says so under the email field). Optional later: add `{{ .Token }}` to the magic link template and a code field in the app.
+- [ ] Then set `VITE_BACKEND=supabase` in `.env.local` (section 4) and restart the dev server.
+- [ ] Try the DEV fake sign-in (`npm run dev` without `VITE_BACKEND=supabase`) only in a throwaway browser profile. It links this browser's decks to a fake user id (Dexie `meta.syncOwner`), and signing out keeps that link, so a later real sign-in on the same origin would show "Linked to another account".
+
 New users get a `profiles` row from the `capi_deck_on_auth_user_created` trigger. A `display_name` in the sign-up metadata is used when it passes the name filter, otherwise the name is "Learner".
 
 ## 4. Point the app at Supabase

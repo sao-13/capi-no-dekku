@@ -73,6 +73,53 @@ Rows are exactly what `sync_push` takes (below); pulled rows add `server_updated
 ### Outbox (`sync/outbox.ts`, Dexie table `outbox`)
 `enqueue(db, items)` (inside a rw transaction; upsert by key, `rev + 1`, resets `attempts`, `fkRetries` and `held`), `itemsForWinners`, `readSendable(db, table)`, `ack(db, sent)` (deletes only entries whose `rev` is unchanged), `patchEntries`, `countOutbox`, `readOwner`.
 
+## Auth and guest (step 6)
+### Guest profile (`src/lib/profile.ts`, localStorage `margin:profile`)
+```ts
+interface Profile { displayName: string }        // '' = no name, shown as "Learner"
+getProfile(): Profile; useProfile(): Profile; shownName(p?): string
+checkDisplayName(name): { ok: true; name } | { ok: false; message }   // trimmed, 1-40 characters, no control characters
+setDisplayName(name): { ok: true } | { ok: false; message }           // "Use 1 to 40 characters." / "Use letters, numbers and spaces only."
+```
+
+### Auth clients (`src/lib/authClients.ts`)
+```ts
+interface AuthUser { userId: string; email: string }
+interface AuthClient {
+  getUser(): Promise<AuthUser | null>;   // stored session, no network; throws when it can't be read (offline refresh)
+  onChange(cb: (user: AuthUser | null, event: string) => void): () => void;
+  sendMagicLink(email, { redirectTo, displayName? }): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rate_limited' | 'invalid_email' | 'other' }>;
+  signOut(): Promise<void>;              // this browser only
+  getDisplayName(): Promise<string | null>;
+  updateDisplayName(name): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rejected' | 'other' }>;
+}
+```
+`SupabaseAuthClient(client)`: `getSession()`; `onAuthStateChange` with the callback deferred by `setTimeout(0)` (supabase-js deadlocks on its own calls awaited inside it); `signInWithOtp({ email, options: { emailRedirectTo, shouldCreateUser: true, data: { display_name }? } })` with errors mapped (offline or `AuthRetryableFetchError` -> offline; 429, `over_email_send_rate_limit`, `over_request_rate_limit` -> rate_limited; `validation_failed`, `email_address_invalid` -> invalid_email); `signOut({ scope: 'local' })`; `profiles` select/update of `display_name` by id (`23514` -> rejected). Imports supabase-js types only.
+
+`FakeAuthClient(server: FakeServer, { persistKey? })`: a "magic link" signs in at once. User ids come from `fakeUserId(email)` (a UUID-shaped hash, stable across devices and reloads, so FakeServer needs no user map). Profile names are kept per client (`nameOf(userId)` for tests) and persisted with the session under `persistKey`.
+
+### Account state (`src/lib/auth.ts`)
+```ts
+type Account = { status: 'unavailable' } | { status: 'guest' } | { status: 'signed-in'; userId: string; email: string };
+useAccount(): Account; getAccount(): Account
+initAuth(options?: { client?: AuthClient | null }): Promise<void>   // main.tsx, after the render; tests pass a client
+sendSignInLink(email): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rate_limited' | 'invalid_email' | 'other' }>
+signOut(): Promise<void>
+saveDisplayName(name): Promise<{ ok: true } | { ok: false; message }>   // signed in: profile row first, then local
+requireAccount(): { allowed: true } | { allowed: false; reason: 'guest' | 'unavailable' | 'offline' }
+statusText(status: SyncStatus): string | null                          // the sync indicator's words
+```
+- Client: supabase backend with both env values -> `SupabaseAuthClient`; `fake` in a DEV build -> `FakeAuthClient` over `new FakeServer({ persistKey: 'margin:fake-remote' })`, registered with `configureFakeRemote` (session `margin:fake-session`); otherwise `unavailable`.
+- First state is synchronous: `unavailable` when there is no client, else `margin:account` decides signed-in or guest. `initAuth()` starts sync for a cached account at once, then reconciles with `getUser()`: a user -> signed in; null -> guest; a throw -> keep the cache. `onChange`: a user -> signed in; null only with `SIGNED_OUT` -> guest.
+- Signed in: cache written, `setSyncAccount({ userId })` (again for the same user only after a sync error), the account's `display_name` copied into `margin:profile` (online, once per sign-in). Guest: cache removed, `setSyncAccount(null)`.
+- `sendSignInLink`: email shape and length (<= 254) first, then offline, then `redirectTo: location.origin` and the guest name (if any) as `displayName`.
+- Magic link return: after `getUser()` settles, `code`, `error`, `error_code`, `error_description` (query or hash) are removed with `history.replaceState`; an `error_description` shows the error toast "That sign-in link didn't work. ...".
+
+### UI
+- `SyncStatus` (`components/SyncStatus.tsx`): sidebar `.side-foot` above Customizations, and `compact` in `.topbar-actions` before the Customizations icon. Renders nothing for guests, `unavailable` or sync `off`. One `aria-live="polite"` region speaks on the way into offline, error or blocked and back to synced after one of those. `RefreshCw` spins only with `prefers-reduced-motion: no-preference` and not in No fluff. Not in `FocusLayout`.
+- `AccountSection` (`components/AccountSection.tsx`): first section of Customizations, `id="account"`. `SHOW_GOOGLE = false` hides the disabled Google button.
+- `SignInGate` (`components/SignInGate.tsx`): `<SignInGate feature="Friends">{children}</SignInGate>` renders children when `requireAccount()` allows, else a `.notice` "Sign in to use this" with the reason.
+
 ## Supabase (step 4)
 Every function below is executable by `authenticated` only (never `anon`) and raises SQLSTATE `42501` "not signed in" without a session. Call them with `supabase.rpc('name', { p_...: ... })`. All definer functions use `search_path = ''`.
 

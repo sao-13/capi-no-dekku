@@ -1,0 +1,36 @@
+/* Account section (top of Customizations). Only layout; looks come from ui.css. */
+
+.account-form {
+  max-width: 560px;
+}
+
+.account-form h3 {
+  font-size: var(--fs-base);
+}
+
+.account-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.account-inline .input {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+}
+
+.account-sync {
+  display: grid;
+  gap: var(--s-half);
+  font-size: var(--fs-sm);
+}
+
+.account-sync .btn-row {
+  margin-top: var(--s1);
+}
+
+.account-held {
+  margin: var(--s-half) 0 0;
+  padding-left: var(--s2);
+}

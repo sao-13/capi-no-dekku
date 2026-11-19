@@ -3,6 +3,7 @@ import { ChartLine, House, Layers, Palette, PenLine, Users, type LucideIcon } fr
 import { Toasts } from './Toasts';
 import { StorageNotice } from './StorageNotice';
 import { StreakChip } from './StreakChip';
+import { SyncStatus } from './SyncStatus';
 import { Pomodoro, TimerHost } from './Pomodoro';
 import { PopupHost } from './PopupHost';
 import { XpBadge } from './XpBadge';
@@ -49,6 +50,7 @@ export function Layout() {
         <div className="side-foot">
           <StreakChip />
           <Pomodoro variant="sidebar" />
+          <SyncStatus />
           <NavLink to="/customize" className="side-link side-customize">
             Customizations
           </NavLink>
@@ -63,6 +65,7 @@ export function Layout() {
           <XpBadge compact />
           <StreakChip compact />
           <Pomodoro />
+          <SyncStatus compact />
           <NavLink to="/customize" className="icon-btn" aria-label="Customizations" title="Customizations">
             <Palette size={18} aria-hidden="true" />
           </NavLink>

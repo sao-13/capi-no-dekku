@@ -28,6 +28,14 @@ As built in step 1 (`src/lib/repo/`):
 ### localStorage (unchanged keys)
 `margin:settings` (read by the inline script before paint, so it stays here), `margin:notes`, `margin:notebook:open`, `margin:notebook:<deckId|all>`, `margin:pomodoro`, `margin:pomodoro:last`, `margin:studio:cards-side`, `margin:studio:split`, `margin:keys` (unused). New: `margin:storage` (backend flag, step 1: `{"backend":"idb","schema":1,"migratedAt":ms}`, `{"backend":"legacy"}` rollback pin, or missing before migration). Frozen after migration: `margin:data:v1` (never written while the flag is `idb`, even when IndexedDB fails to open on a later visit: the app then shows that copy read-only with the "blocking storage" notice).
 
+### localStorage, accounts (step 6)
+- `margin:profile`: `{ "displayName": string }`, the guest profile (synchronous so the name renders on first paint; overrides the plan's `meta.profile` in Dexie). Missing or unreadable means no name, shown as "Learner". After sign-in it holds the account's name.
+- `margin:account`: `{ "userId": uuid, "email": string }` of the signed-in person, written on sign-in, removed on sign-out. Only a cache so the first render knows "signed in" (offline too); the session itself is supabase-js's.
+- `sb-<project-ref>-auth-token` (and `sb-<project-ref>-auth-token-code-verifier` while a PKCE link is pending): written by supabase-js, supabase mode only.
+- DEV fake mode only (`npm run dev` with `VITE_BACKEND` unset or `fake`): `margin:fake-remote` (the FakeServer's tables) and `margin:fake-session` (`{ user, names }`, the fake session and fake profile names). Never written by a production build.
+
+Signing out removes `margin:account` and the supabase session only. Decks, the outbox and Dexie `meta.syncOwner` stay, so signing back in with the same account pushes what changed meanwhile, and a different account gets the `blocked` sync state.
+
 ### IndexedDB `margin-images`
 Occlusion image blobs and `wallpaper:custom`. Local only.
 

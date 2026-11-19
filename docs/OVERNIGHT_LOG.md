@@ -34,3 +34,14 @@ Branch: `overnight/backend-foundation` (from `main` at e3acf71). Supabase: test 
 - Build OK; tests 36/36 (run from PowerShell; vitest under Git Bash's /c/ path fails to find suites).
 - Checker browser run (fresh profile, preview build, 32/32): old key byte-identical after migration, ids remapped and references consistent, notes copied, study persists, two tabs see each other's answers without overwrites, rollback shows old data, unpin returns with no duplicates, no console errors. Limitation: the user's own browser data can't be reached from here; it migrates on first open.
 - Open (not blocking): Pomodoro.tsx/Studio.tsx write localStorage directly (pre-existing); quota notice "Delete a deck" no longer frees space because tombstones remain (revisit with sync tombstone cleanup); a tab with a failed save defers other-tab reloads until the save succeeds.
+
+## Incidents
+- All three running agents (steps 2, 3, 4) stalled at the same moment ("no progress for 600s"); resumed from their transcripts.
+- Then all agents hit the account's 5-hour rate limit (reset 17:30 Asia/Manila); resumed after the reset.
+- **Model routing:** the rate-limit error for the step 2 checker (launched with `model: fable`) reported the model sent to the API as `claude-opus-5-5`. So the `fable` override appears to fall back to Opus 5.5 on this account; the plan, briefs and checks labelled "Fable" may have run on Opus. Kept going with the same split (separate planner/checker agents from builders) and flagged it for the user.
+
+## Step 2: PWA (Opus built, checker: PASS)
+- vite-plugin-pwa: manifest (theme `#e9e5d6`, background `#f1ecdf` from tokens; dark theme-color meta), icons 192/512/maskable/apple-touch scaled from `public/favicon.svg` by `scripts/make_icons.py` (stdlib), precache 78 entries / 4316 KiB (app, pdf worker, KaTeX, wallpapers; CJK font subsets cached on first use), SPA navigation fallback, no SW in dev.
+- Update toast ("A new version of Capi’s Deck is ready." + Reload, sticky via `duration: 0`), first-install toast. Per-route titles via `lib/documentTitle.ts`; the Pomodoro title wins while running.
+- Build OK, tests 42/42. Checker browser run: SW active, 78 precached, offline reload renders, direct `/decks/<id>/study` offline works, study persists offline, 10 route titles correct, no console errors. Not exercised: the real update flow (needs a second build); live Pomodoro title.
+- Testing note: Chrome profiles in the scratchpad folder couldn't write the HTTP cache; use a profile under %LOCALAPPDATA%\Temp.

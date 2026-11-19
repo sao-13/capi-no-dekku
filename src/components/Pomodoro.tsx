@@ -15,6 +15,7 @@ import {
   type Phase,
 } from '../lib/pomodoro';
 import { useSettings } from '../lib/settings';
+import { setTimerTitle } from '../lib/documentTitle';
 import './Pomodoro.css';
 
 const PRESETS: Record<Phase, number[]> = { focus: [15, 25, 45, 60], break: [5, 10, 15] };
@@ -217,12 +218,12 @@ function FloatingTimer() {
   useEffect(() => {
     const base = 'Capi’s Deck';
     if (timer.status === 'running' || timer.status === 'paused') {
-      document.title = `${formatClock(remaining)} ${timer.phase === 'focus' ? 'focus' : 'break'} – ${base}`;
+      setTimerTitle(`${formatClock(remaining)} ${timer.phase === 'focus' ? 'focus' : 'break'} – ${base}`);
     } else if (timer.status === 'done') {
-      document.title = `${timer.phase === 'focus' ? 'Time for a break' : 'Break’s over'} – ${base}`;
+      setTimerTitle(`${timer.phase === 'focus' ? 'Time for a break' : 'Break’s over'} – ${base}`);
     }
     return () => {
-      document.title = base;
+      setTimerTitle(null);
     };
   }, [timer, remaining]);
 

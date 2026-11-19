@@ -11,10 +11,19 @@ import { Studio } from './pages/Studio';
 import { Friends } from './pages/Friends';
 import { Customize } from './pages/Customize';
 import { NotFound } from './pages/NotFound';
+import { PwaUpdates } from './components/PwaUpdates';
+import { useRouteTitle } from './lib/useRouteTitle';
+
+function RouteTitle() {
+  useRouteTitle();
+  return null;
+}
 
 export function App() {
   return (
     <BrowserRouter>
+      <PwaUpdates />
+      <RouteTitle />
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Today />} />

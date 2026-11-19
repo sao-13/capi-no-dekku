@@ -5,6 +5,7 @@ export interface Toast {
   message: string;
   tone: 'default' | 'error';
   action?: { label: string; onClick: () => void };
+  persistent?: boolean;
 }
 
 let toasts: Toast[] = [];
@@ -17,11 +18,19 @@ export function dismissToast(id: number) {
   emit();
 }
 
+/** `duration: 0` keeps the toast until it is dismissed. */
 export function showToast(message: string, options: { tone?: Toast['tone']; action?: Toast['action']; duration?: number } = {}) {
-  const toast: Toast = { id: nextId++, message, tone: options.tone ?? 'default', action: options.action };
-  toasts = [...toasts.slice(-2), toast];
+  const persistent = options.duration === 0;
+  const toast: Toast = { id: nextId++, message, tone: options.tone ?? 'default', action: options.action, persistent };
+  const next = [...toasts, toast];
+  // Keep at most 3, dropping the oldest timed toasts before any persistent one.
+  while (next.length > 3) {
+    const i = next.findIndex((t) => !t.persistent);
+    next.splice(i === -1 ? 0 : i, 1);
+  }
+  toasts = next;
   emit();
-  window.setTimeout(() => dismissToast(toast.id), options.duration ?? (options.action ? 7000 : 4000));
+  if (!persistent) window.setTimeout(() => dismissToast(toast.id), options.duration ?? (options.action ? 7000 : 4000));
 }
 
 export function useToasts() {

@@ -228,7 +228,7 @@ Order applied: top-level decks, sub decks, cards, progress. Each row is an upser
 **`get_my_stats()`** returns one row: `current_streak int, longest_streak int, total_exp bigint, level int, accuracy_30d numeric (0-1, 3 decimals, null if no reviews in 30 days), cards_7d bigint`. Days are UTC; a streak stays alive while the latest active day is at most 2 days ago.
 
 ### Friends
-**`send_friend_request(p_code text default null, p_username text default null) returns text`**. Give exactly one (`22023` otherwise). Codes are case-insensitive. A username resolves only for `searchable` profiles; unknown code or username: `P0002`. Own code: `22023`. More than 30 new requests in 24 hours: `54000`. Returns `'sent'` (new or already pending from the caller; also returned, with nothing changed, when either side has blocked the other), `'accepted'` (the other person had already asked the caller), or `'already_friends'`.
+**`send_friend_request(p_code text default null, p_username text default null) returns text`**. Give exactly one (`22023` otherwise). Codes are case-insensitive. A username resolves only for `searchable` profiles; unknown code or username: `P0002`. Own code: `22023`. More than 30 requests in 24 hours (every call that finds a learner counts, including ones later declined): `54000`. Returns `'sent'` (new or already pending from the caller; also returned, with nothing changed, when either side has blocked the other), `'accepted'` (the other person had already asked the caller), or `'already_friends'`.
 
 **`respond_friend_request(p_friendship_id uuid, p_accept boolean) returns void`**. Addressee of a pending request only (`P0002` otherwise). `true` accepts; `false` deletes the pending row.
 

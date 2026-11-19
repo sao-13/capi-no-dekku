@@ -29,6 +29,7 @@ Many learners are under 18. Collect the least that makes the feature work.
   - `respond_friend_request(id, false)` deletes a **pending** friendship row (declining a request).
   - `remove_friend(id)` deletes an **accepted** friendship row (either party may later send a new request).
   - `leave_circle` and `remove_circle_member` delete a membership row; `leave_circle` by an owner who is the last member deletes the circle.
+  - `send_friend_request` deletes the caller's own `private.friend_request_log` rows older than 24 hours (rate-limit bookkeeping).
   - Blocked friendship rows are never deleted (there is no unblock yet), so a block can't be lifted by the blocked person.
 
 ## What the client may never write
@@ -58,7 +59,7 @@ Server values (enforced by CHECK constraints and RPCs):
 - Names: `private.name_allowed` rejects text over 40 characters, blank after trim, with control characters, or containing a word from `private.blocked_words` after lowercasing and removing `_ . - *`. The seeded list is short and conservative (strong English slurs and profanity plus a few Filipino ones) to avoid blocking innocent names; it applies to display names, usernames, circle names and share titles. Signup metadata that fails falls back to "Learner".
 - Deck name 1-200, description <= 2,000; `occlusion` <= 32 KB; `wrong` <= 3 strings of <= 2,000; `srs` <= 2 KB; `variant_srs` <= 16 KB.
 - Per call: `sync_push` 500 rows per array, `push_daily_stats` 10 rows, `claim_guest_history` 3,650 rows.
-- Rate limits: 30 friend requests and 20 reports per 24 hours; 10 owned circles; 30 members per circle; 50 active share links; 5 guest-history claims per account.
+- Rate limits: 30 friend requests (every call that finds a learner, logged in `private.friend_request_log`, so declined or removed requests still count) and 20 reports per 24 hours; 10 owned circles; 30 members per circle; 50 active share links; 5 guest-history claims per account.
 - Caps count soft-deleted rows too, so deleting doesn't free room (storage stays bounded).
 - Tokens (share, circle invite): 64 hex characters from two `gen_random_uuid()` values (244 random bits). Friend codes: 8 characters from 32 symbols (40 bits), only usable to send a request.
 

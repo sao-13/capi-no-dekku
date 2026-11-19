@@ -13,6 +13,7 @@ The files in `supabase/migrations/` are forward-only and must run **in this orde
 3. `20261119000300_daily_stats.sql`: `daily_stats`, `guest_claims`, `push_daily_stats`, `claim_guest_history`, `get_my_stats`
 4. `20261119000400_social.sql`: `friendships`, `circles`, `circle_members` and the friend and circle RPCs
 5. `20261119000500_shares_reports.sql`: `deck_shares`, `reports` and their RPCs
+6. `20261119000600_friend_request_log.sql`: `private.friend_request_log`, and `send_friend_request` counts its rate limit there (declines no longer free it up)
 
 **SQL editor:** Dashboard > SQL Editor > New query. Paste the whole of file 1, run it, then file 2, and so on. Each file should finish with "Success. No rows returned".
 

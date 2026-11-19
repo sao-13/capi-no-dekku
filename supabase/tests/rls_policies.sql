@@ -1,6 +1,6 @@
 -- Capi's Deck: RLS and RPC policy tests.
 --
--- Run as the migration owner (SQL editor, or psql with -v ON_ERROR_STOP=1) AFTER the five
+-- Run as the migration owner (SQL editor, or psql with -v ON_ERROR_STOP=1) AFTER the six
 -- migrations. Everything runs inside one transaction that ends in ROLLBACK, so no rows are left.
 -- Every check raises 'FAIL: ...' on failure, which aborts the transaction. A pass is the final
 -- row 'ALL RLS TESTS PASSED' with no error. This is plain SQL, not pgTAP: don't run it with
@@ -975,6 +975,32 @@ begin
   end if;
   if (select count(*) from public.reports where reporter_id = '0b000000-0000-4000-8000-00000000000b') <> 2 then
     raise exception 'FAIL extra: reports about a deleted account were lost';
+  end if;
+end $$;
+
+-- Friend request limit survives declines: 30 send/decline rounds, then the 31st send is refused.
+reset role;
+select set_config('test_rls.code_f4', (select friend_code from public.profiles where id = 'f0000000-0000-4000-8000-000000000004'), true);
+set local role authenticated;
+do $$
+declare
+  i integer;
+  v_id uuid;
+begin
+  for i in 1 .. 30 loop
+    perform pg_temp.login('f0000000-0000-4000-8000-000000000003');
+    if public.send_friend_request(current_setting('test_rls.code_f4')) <> 'sent' then
+      raise exception 'FAIL extra: request % not sent', i;
+    end if;
+    perform pg_temp.login('f0000000-0000-4000-8000-000000000004');
+    select l.friendship_id into v_id from public.list_friends() l where l.direction = 'incoming';
+    perform public.respond_friend_request(v_id, false);
+  end loop;
+  perform pg_temp.login('f0000000-0000-4000-8000-000000000003');
+  perform pg_temp.expect_error(format('select public.send_friend_request(%L)', current_setting('test_rls.code_f4')),
+    array['54000'], 'extra: a 31st friend request after 30 declines was accepted');
+  if has_table_privilege('authenticated', 'private.friend_request_log', 'SELECT,INSERT,UPDATE,DELETE') then
+    raise exception 'FAIL extra: clients can touch private.friend_request_log';
   end if;
 end $$;
 

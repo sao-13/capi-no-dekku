@@ -114,6 +114,7 @@ Server stats (`private.user_stats`), from `daily_stats` summed across devices pe
 | `reports` | `id`, `reporter_id`, `target_kind`, `target_ref`, `target_user_id`, `reason`, `details` (<= 500), `created_at` | `target_user_id` resolved by `submit_report`, on delete set null |
 
 `private.blocked_words (word)` holds the server-side name filter list (RLS on, no grants).
+`private.friend_request_log (user_id, created_at)` holds one row per friend request that found a learner, for the 30-per-24-hours limit (RLS on, no grants). `send_friend_request` deletes the caller's rows older than a day.
 
 ### What clients can read and write directly
 With column grants, `select *` fails through PostgREST, so always name the columns.

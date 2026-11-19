@@ -1,0 +1,142 @@
+/* End screen for study and quiz: every piece is solid paper, so text keeps its contrast on any wallpaper. */
+
+.session-done {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  width: min(100% - 32px, 560px);
+  margin-inline: auto;
+}
+
+.session-done-close {
+  justify-self: start;
+  border-color: var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.session-done-title {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-half);
+  padding: var(--s1) var(--s3) 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.06);
+}
+
+.session-done-kicker {
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.session-done-word {
+  font-family: var(--font-cute);
+  font-size: var(--fs-3xl);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+
+/* Hand-set, uneven letters. They never move. */
+.session-done-word span {
+  display: inline-block;
+  transform: rotate(var(--tilt, 0deg)) translateY(var(--lift, 0px));
+}
+
+.session-done-word span:nth-child(1) { --tilt: -6deg; --lift: 2px; }
+.session-done-word span:nth-child(2) { --tilt: 4deg; --lift: -2px; }
+.session-done-word span:nth-child(3) { --tilt: -3deg; --lift: 1px; }
+.session-done-word span:nth-child(4) { --tilt: 5deg; --lift: -3px; }
+.session-done-word span:nth-child(5) { --tilt: -4deg; --lift: 2px; }
+.session-done-word span:nth-child(6) { --tilt: 3deg; --lift: -1px; }
+.session-done-word span:nth-child(7) { --tilt: -5deg; --lift: 3px; }
+.session-done-word span:nth-child(8) { --tilt: 4deg; --lift: -2px; }
+.session-done-word span:nth-child(9) { --tilt: 10deg; --lift: 0px; }
+
+.session-done-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s1);
+}
+
+.session-done-pills .session-pill {
+  margin: 0;
+}
+
+.session-done-card {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.06);
+}
+
+.session-done-head {
+  overflow: hidden;
+  padding: 12px var(--s3);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-serif);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-done-body {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3);
+  text-align: center;
+}
+
+.session-done-body .page-lede {
+  margin-inline: auto;
+}
+
+.session-done-actions {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+}
+
+.session-done-actions .btn {
+  width: 100%;
+}
+
+.session-done-actions .btn:not(.btn-primary) {
+  --btn-bg: var(--bg);
+}
+
+.session-done-actions .btn:not(.btn-primary):hover {
+  --btn-bg: var(--surface);
+}
+
+.session-done-after {
+  margin-top: var(--s2);
+  padding: var(--s3);
+  text-align: start;
+}
+
+@media (max-width: 860px) {
+  .session-done {
+    width: min(100% - 16px, 560px);
+  }
+}
+
+@media (max-width: 480px) {
+  .session-done-word {
+    font-size: var(--fs-2xl);
+  }
+
+  .session-done-body,
+  .session-done-after {
+    padding: var(--s2);
+  }
+}

@@ -98,6 +98,15 @@
   --heat-2: #93543a;
   --heat-3: #bf6a48;
   --heat-4: #ec9a76;
+  /* Deck tile bands (My decks): flat, muted and warm. Nothing is written on them. */
+  --deck-1: #a95f43;
+  --deck-2: #a8843a;
+  --deck-3: #74885f;
+  --deck-4: #5f7890;
+  --deck-5: #7a5a73;
+  --deck-6: #a26f6a;
+  --deck-7: #75743f;
+  --deck-8: #5a7c78;
 }
 
 :root[data-theme='light'] {
@@ -133,6 +142,14 @@
   --heat-2: #c27352;
   --heat-3: #a2512f;
   --heat-4: #73341b;
+  --deck-1: #c0714f;
+  --deck-2: #c9a03e;
+  --deck-3: #8fa37a;
+  --deck-4: #7b93a8;
+  --deck-5: #957088;
+  --deck-6: #c48c86;
+  --deck-7: #8f8d52;
+  --deck-8: #739894;
 }
 
 /* Font sets (Customizations > Fonts) */
@@ -178,6 +195,14 @@
   --heat-2: #6e4430;
   --heat-3: #94583c;
   --heat-4: #c2785a;
+  --deck-1: #8a4d37;
+  --deck-2: #8a6e30;
+  --deck-3: #5e6f4f;
+  --deck-4: #4c6276;
+  --deck-5: #63495d;
+  --deck-6: #845a56;
+  --deck-7: #5f5e34;
+  --deck-8: #48655f;
 }
 
 /* Plain fonts for No fluff mode */

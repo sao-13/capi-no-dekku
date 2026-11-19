@@ -19,7 +19,7 @@ export interface CardDraft {
   };
   masks: Mask[];
   mode: Occlusion['mode'];
-  /** Gizmo Style: three wrong choices. */
+  /** Multiple Choice: three wrong choices. */
   wrong: string[];
 }
 

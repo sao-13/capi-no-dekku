@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { todayKey } from './dates';
+import { deckFamilyIds, parentOf } from './deckStats';
 import { itemsOf, newSrs, schedule, withVariantSrs } from './srs';
 import { loadData, saveData } from './storage';
 import type { AppData, Card, CardType, Deck, Grade, Id, Occlusion, QuizResult, Review, Srs } from './types';
@@ -60,12 +61,15 @@ export const uid = (): Id =>
 
 /* Decks */
 
-export function createDeck(input: { name: string; description?: string }): Deck {
+/** A parentId that isn't a top-level deck is dropped, so sub decks stay one level deep. */
+export function createDeck(input: { name: string; description?: string; parentId?: Id }): Deck {
   const now = Date.now();
+  const parent = input.parentId ? snapshot.data.decks.find((d) => d.id === input.parentId) : undefined;
   const deck: Deck = {
     id: uid(),
     name: input.name.trim(),
     description: (input.description ?? '').trim(),
+    ...(parent && !parentOf(snapshot.data, parent) && { parentId: parent.id }),
     createdAt: now,
     updatedAt: now,
   };
@@ -89,13 +93,16 @@ export function updateDeck(id: Id, patch: Partial<Pick<Deck, 'name' | 'descripti
   }));
 }
 
-/** Removes a deck and its cards. Review history is kept so streaks and the activity grid stay true. */
+/** Removes a deck, its sub decks and all their cards. Review history is kept so streaks and the activity grid stay true. */
 export function deleteDeck(id: Id) {
-  commit((d) => ({
-    ...d,
-    decks: d.decks.filter((deck) => deck.id !== id),
-    cards: d.cards.filter((card) => card.deckId !== id),
-  }));
+  commit((d) => {
+    const gone = deckFamilyIds(d, id);
+    return {
+      ...d,
+      decks: d.decks.filter((deck) => !gone.has(deck.id)),
+      cards: d.cards.filter((card) => !gone.has(card.deckId)),
+    };
+  });
 }
 
 /* Cards */
@@ -243,10 +250,12 @@ export function recordQuiz(deckId: Id, answers: { cardId: Id; correct: boolean }
     total: answers.length,
     correct: answers.filter((a) => a.correct).length,
   };
+  // A parent's quiz mixes in its sub decks' cards; each answer counts for the deck its card is in.
+  const cardDeck = new Map(snapshot.data.cards.map((c) => [c.id, c.deckId]));
   const reviews: Review[] = answers.map((a, i) => ({
     id: uid(),
     cardId: a.cardId,
-    deckId,
+    deckId: cardDeck.get(a.cardId) ?? deckId,
     ts: now + i,
     day: today,
     mode: 'quiz',

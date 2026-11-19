@@ -10,6 +10,7 @@ import { draftToInput, emptyDraft, imageDraftFrom, nextDraft, validateDraft, typ
 import { ExtractError, extensionOf, extractText } from '../lib/extract';
 import { takePendingFiles } from '../lib/pendingFiles';
 import { addCard, createDeck, uid, useData } from '../lib/store';
+import { deckPath, subDecksOf, topLevelDecks } from '../lib/deckStats';
 import { plural } from '../lib/dates';
 import { showToast } from '../lib/toast';
 import './Studio.css';
@@ -609,11 +610,13 @@ export function Studio() {
               Add to deck
             </label>
             <select id="studio-deck" className="select" value={deckChoice} onChange={(e) => setDeckChoice(e.target.value)}>
-              {data.decks.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
+              {topLevelDecks(data)
+                .flatMap((d) => [d, ...subDecksOf(data, d.id)])
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {deckPath(data, d)}
+                  </option>
+                ))}
               <option value="new">A new deck…</option>
             </select>
           </div>

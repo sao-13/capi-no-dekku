@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useImperativeHandle, useRef, type KeyboardEvent } from 'react';
 import type { CardDraft } from '../lib/draft';
 import type { CardType } from '../lib/types';
 import { FormatField, type FormatFieldHandle } from './FormatField';
@@ -10,7 +10,7 @@ const TYPES: { type: CardType; label: string; note: string }[] = [
   { type: 'reversed', label: 'Basic + reversed', note: 'Asked both ways: front to back, and back to front.' },
   { type: 'cloze', label: 'Cloze', note: 'Hide words in a sentence. Each hidden part is asked on its own.' },
   { type: 'occlusion', label: 'Image occlusion', note: 'Hide labels on a picture. Each box is asked on its own.' },
-  { type: 'mcq', label: 'Gizmo Style', note: 'Multiple choice: your question, one correct answer and three wrong ones. Choices are shuffled every time.' },
+  { type: 'mcq', label: 'Multiple Choice', note: 'Your question, one correct answer and three wrong ones. Choices are shuffled every time.' },
   { type: 'typein', label: 'Type-in', note: 'Type the answer from memory. Small typos are forgiven.' },
 ];
 
@@ -55,8 +55,20 @@ export const CardEditor = forwardRef<CardEditorHandle, Props>(function CardEdito
 
   const current = TYPES.find((t) => t.type === value.type)!;
 
+  // Tab jumps from text field to text field, past the formatting buttons. At either end the browser takes over.
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
+    if (!(e.target instanceof HTMLTextAreaElement)) return;
+    const fields = [...e.currentTarget.querySelectorAll('textarea')].filter((t) => !t.disabled);
+    const at = fields.indexOf(e.target);
+    const next = at < 0 ? undefined : fields[at + (e.shiftKey ? -1 : 1)];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  }
+
   return (
-    <div className="card-editor">
+    <div className="card-editor" onKeyDown={onKeyDown}>
       <fieldset className="type-picker">
         <legend className="field-label">Card type</legend>
         <div className="chip-group">

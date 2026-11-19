@@ -37,7 +37,7 @@ export function buildQuiz(cards: Card[], fallbackBacks: string[], count: number,
       );
       return shuffle(ranked.slice(0, Math.max(n * 2, n)), rng).slice(0, n);
     };
-    // Gizmo Style cards bring their own wrong answers.
+    // Multiple Choice cards bring their own wrong answers.
     let distractors = card.wrong?.filter((w) => w.trim()).slice(0, 3) ?? [];
     if (distractors.length < 3) distractors = [...distractors, ...pick(deckBacks.filter((b) => !distractors.includes(b)), 3 - distractors.length)];
     if (distractors.length < 3) distractors = [...distractors, ...pick(extraBacks, 3 - distractors.length)];
@@ -48,7 +48,7 @@ export function buildQuiz(cards: Card[], fallbackBacks: string[], count: number,
 
 /** Whether a quiz can be built: at least two distinct answers must exist. */
 export function canQuiz(cards: Card[], fallbackBacks: string[]): boolean {
-  // Gizmo Style cards carry their own wrong answers, so one of them is enough for a quiz.
+  // Multiple Choice cards carry their own wrong answers, so one of them is enough for a quiz.
   const answers = new Set([...cards.flatMap((c) => [c.back, ...(c.wrong ?? [])]).map(norm), ...fallbackBacks.map(norm)]);
   return cards.length >= 1 && answers.size >= 2;
 }

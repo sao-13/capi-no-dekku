@@ -1,0 +1,135 @@
+/* Folder tiles: a flat colour band over plain paper. Columns follow the grid's own width, so the sidebar is accounted for. */
+
+.deck-tiles-wrap {
+  container-type: inline-size;
+}
+
+.deck-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (max-width: 799px) {
+  .deck-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 439px) {
+  .deck-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.deck-tile {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  transition:
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.deck-tile:hover {
+  border-color: var(--control-border);
+  box-shadow: 0 4px 0 var(--border);
+  transform: translateY(-2px);
+}
+
+/* Rounded here rather than clipped on the tile, so focus rings aren't cut off. */
+.deck-tile-band {
+  height: var(--s6);
+  border-radius: calc(var(--r-md) - 1px) calc(var(--r-md) - 1px) 0 0;
+  background: var(--deck-band);
+}
+
+.deck-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-half);
+  padding: 12px var(--s2) var(--s2);
+}
+
+.deck-tile-name {
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  overflow-wrap: anywhere;
+}
+
+.deck-tile-link {
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* Stretched link: the whole tile opens the deck. */
+.deck-tile-link::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--r-md);
+}
+
+.deck-tile-link:focus-visible {
+  outline: none;
+}
+
+.deck-tile-link:focus-visible::after {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.deck-tile-parent,
+.deck-tile-meta {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.deck-tile-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1);
+  margin-top: auto;
+  padding-top: var(--s1);
+}
+
+.deck-tile-review {
+  position: relative;
+  z-index: 1;
+}
+
+.deck-tiles-empty {
+  padding: var(--s1) 0;
+}
+
+/* My decks: the search box sits beside the heading and takes the full width on phones. */
+.decks-head {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.decks-head .search-field {
+  width: 280px;
+  max-width: 100%;
+}
+
+@media (max-width: 560px) {
+  .decks-head .search-field {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-tile:hover {
+    transform: none;
+  }
+}

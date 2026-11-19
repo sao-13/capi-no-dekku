@@ -39,6 +39,51 @@
   margin-top: var(--s1);
 }
 
+/* A new, empty deck: two big starting tiles (one on a sub deck) */
+
+.deck-start {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 280px));
+  gap: var(--s2);
+}
+
+.deck-start-tile {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--s1);
+  min-height: 144px;
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.deck-start-tile svg {
+  color: var(--accent-ink);
+}
+
+.deck-start-tile:hover {
+  border-color: var(--control-border);
+  box-shadow: 0 4px 0 var(--border);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-start-tile:hover {
+    transform: none;
+  }
+}
+
 /* Add card */
 
 .add-card,
@@ -192,7 +237,7 @@
   }
 }
 
-/* Gizmo Style summary: the right answer marked, the wrong ones muted */
+/* Multiple Choice summary: the right answer marked, the wrong ones muted */
 .mcq-summary {
   display: grid;
   gap: 2px;

@@ -32,9 +32,22 @@
   transition: none;
 }
 
+/* The end screen's "Complete!" sits straight. */
+:root[data-fluff='off'] .session-done-word span {
+  transform: none;
+}
+
 /* Sticky notes open and close without the peel, and drop the bubble shadow. */
 :root[data-fluff='off'] .sticky-note {
   animation: none;
+  box-shadow: none;
+}
+
+/* Sidebar links and deck tiles keep their hover colours but don't move or cast a shadow. */
+:root[data-fluff='off'] .side-link:hover,
+:root[data-fluff='off'] .deck-tile:hover,
+:root[data-fluff='off'] .deck-start-tile:hover {
+  transform: none;
   box-shadow: none;
 }
 

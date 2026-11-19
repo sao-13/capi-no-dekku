@@ -1,4 +1,5 @@
 import { addDays, parseDay, dayKey } from './dates';
+import { deckPath } from './deckStats';
 import { isMastered } from './srs';
 import type { AppData, DayKey, Id, Review } from './types';
 
@@ -150,7 +151,7 @@ export function deckProgress(data: AppData): DeckProgress[] {
       const correct = reviews.filter((r) => r.correct).length;
       return {
         deckId: deck.id,
-        name: deck.name,
+        name: deckPath(data, deck),
         cards: cards.length,
         mastered: cards.filter(isMastered).length,
         reviews: reviews.length,

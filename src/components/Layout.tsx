@@ -12,7 +12,7 @@ import './Layout.css';
 
 const NAV: { to: string; label: string; short: string; icon: LucideIcon; end?: boolean }[] = [
   { to: '/', label: 'Home', short: 'Home', icon: House, end: true },
-  { to: '/decks', label: 'Card repository', short: 'Decks', icon: Layers },
+  { to: '/decks', label: 'My decks', short: 'Decks', icon: Layers },
   { to: '/studio', label: 'Card studio', short: 'Studio', icon: PenLine },
   { to: '/progress', label: 'Progress', short: 'Progress', icon: ChartLine },
   { to: '/friends', label: 'Friends', short: 'Friends', icon: Users },
@@ -32,7 +32,7 @@ export function Layout() {
 
       <aside className="sidebar">
         <Link to="/" className="wordmark" aria-label="Capi’s Deck, go home">
-          Capi’s Deck <span className="wordmark-ja" lang="ja">カピのデッキ</span>
+          Capi’s Deck <span className="wordmark-ja" lang="ja">capiのデッキ</span>
         </Link>
         <XpBadge />
         <nav aria-label="Main">
@@ -57,7 +57,7 @@ export function Layout() {
 
       <header className="topbar">
         <Link to="/" className="wordmark" aria-label="Capi’s Deck, go home">
-          Capi’s Deck <span className="wordmark-ja" lang="ja">カピのデッキ</span>
+          Capi’s Deck <span className="wordmark-ja" lang="ja">capiのデッキ</span>
         </Link>
         <div className="topbar-actions">
           <XpBadge compact />

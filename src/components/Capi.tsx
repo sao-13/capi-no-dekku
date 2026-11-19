@@ -86,13 +86,20 @@ const BODY = {
 
 const PALETTE = { k: '#4a2c1e', b: '#c08a5a', l: '#d8a677', d: '#9c6a42', s: '#8a5c3b', n: '#3a2117', e: '#22140d', p: '#e3907e', f: '#5c3b28', w: '#ffffff' };
 
-const SIZE = 72; // 24 px of art at 3x: easy to spot, still out of the way
+const SIZE = 96; // 24 px of art at 4x: whole multiples keep the pixels crisp
 const W = SIZE;
 const H = SIZE * (16 / 24);
 const SPEED = 20; // px per second, an amble
-const SURFACES = '.panel, .sheet, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .font-tile, .filedrop, .nofluff-card, .mcq-option, .option';
+const SURFACES = '.panel, .sheet, .session-done-card, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .font-tile, .deck-tile, .deck-start-tile, .filedrop, .nofluff-card, .mcq-option, .option';
 
-type Mode = 'walk' | 'idle' | 'sleep' | 'startled' | 'held' | 'fall' | 'slide';
+type Mode = 'walk' | 'idle' | 'sleep' | 'startled' | 'cheer' | 'held' | 'fall' | 'slide';
+
+const CHEER_EVENT = 'capi:cheer';
+
+/** A happy hop from Capi, e.g. when a deck or quiz is finished. */
+export function cheerCapi() {
+  window.dispatchEvent(new Event(CHEER_EVENT));
+}
 
 const GRAVITY = 1900; // px/s²
 const MAX_THROW = 2600; // px/s
@@ -158,6 +165,16 @@ function CapiPet() {
     s.current.x = rand(w.left + 40, w.right - W - 40);
     s.current.y = w.ground;
     setMode('sleep', rand(15000, 40000));
+  }, []);
+
+  // A hop on cheerCapi(), waking him if asleep. Not while he's carried or in the air.
+  useEffect(() => {
+    const onCheer = () => {
+      const m = s.current.mode;
+      if (m !== 'held' && m !== 'fall' && m !== 'slide') setMode('cheer', 1200);
+    };
+    window.addEventListener(CHEER_EVENT, onCheer);
+    return () => window.removeEventListener(CHEER_EVENT, onCheer);
   }, []);
 
   // The loop: walk, doze, follow the block he's standing on, fall when it goes away.
@@ -283,6 +300,8 @@ function CapiPet() {
             } else setMode('sleep', rand(20000, 50000));
           } else if (st.mode === 'sleep') {
             setMode('walk', rand(3000, 7000));
+          } else if (st.mode === 'cheer') {
+            setMode('idle', rand(1500, 3000));
           }
         }
       }
@@ -394,9 +413,11 @@ function CapiPet() {
         ? BODY.startled
         : mode === 'held'
           ? BODY.walk2
-          : step % 2
-            ? BODY.walk2
-            : BODY.walk1;
+          : mode === 'cheer'
+            ? BODY.walk1
+            : step % 2
+              ? BODY.walk2
+              : BODY.walk1;
 
   return (
     <div

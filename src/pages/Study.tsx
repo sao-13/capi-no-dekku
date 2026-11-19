@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarCheck, Check, FolderOpen, Lightbulb, ListChecks, RotateCcw, X } from 'lucide-react';
+import { CalendarCheck, Check, FolderOpen, Lightbulb, ListChecks, RotateCcw, X } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { answerStudy, useData } from '../lib/store';
+import { deckFamilyIds } from '../lib/deckStats';
 import { describeInterval, itemsOf, nextDueDay, nextIntervalDays, typeOf, TYPE_LABEL, type Item } from '../lib/srs';
 import { faces } from '../components/CardContent';
 import { RichText } from '../components/RichText';
@@ -13,6 +14,7 @@ import { useSessionCheers } from '../lib/useSessionCheers';
 import { whoosh } from '../lib/sound';
 import { gradeTyped, type TypeinResult } from '../lib/typein';
 import { SessionBar } from '../components/SessionBar';
+import { SessionDone } from '../components/SessionDone';
 import { StickyNotes } from '../components/StickyNotes';
 import { setNotesOpen, useCardNote, useNotesOpen } from '../lib/notes';
 import { formatRelativeDay, plural, todayKey } from '../lib/dates';
@@ -27,7 +29,8 @@ const AGAIN_AFTER = 3;
 
 /** Due reviews first (oldest first), then up to NEW_PER_SESSION new items in the order they were written. */
 function buildQueue(data: AppData, deckId: string | undefined, today: DayKey, ahead: boolean): string[] {
-  const items = data.cards.filter((c) => !deckId || c.deckId === deckId).flatMap(itemsOf);
+  const family = deckId ? deckFamilyIds(data, deckId) : null;
+  const items = data.cards.filter((c) => !family || family.has(c.deckId)).flatMap(itemsOf);
   if (ahead) return items.sort((a, b) => a.srs.due.localeCompare(b.srs.due) || a.card.createdAt - b.card.createdAt).map((i) => i.key);
   const due = items.filter((i) => i.srs.due <= today);
   const reviews = due.filter((i) => i.srs.reps > 0).sort((a, b) => a.srs.due.localeCompare(b.srs.due));
@@ -81,7 +84,6 @@ export function Study() {
   /** Queue keys rated "Almost", with the time they may come back. */
   const holds = useRef(new Map<string, number>());
   const notesOpen = useNotesOpen();
-  const finishedAnnounced = useRef(false);
 
   const restart = useCallback(
     (studyAhead: boolean) => {
@@ -94,7 +96,6 @@ export function Study() {
       setTally({ firstTry: new Map(), answers: 0 });
       setSessionKey((k) => k + 1);
       cheers.reset();
-      finishedAnnounced.current = false;
     },
     [data, deckId, cheers],
   );
@@ -117,18 +118,11 @@ export function Study() {
   const isMcq = current ? typeOf(current.card) === 'mcq' : false;
   const isTypein = current ? typeOf(current.card) === 'typein' : false;
   const currentNote = useCardNote(current?.card.id ?? '');
-  // Gizmo Style choices, shuffled afresh each time the card comes up.
+  // Multiple Choice options, shuffled afresh each time the card comes up.
   const options = useMemo(
     () => (current && isMcq ? shuffle([current.card.back, ...(current.card.wrong ?? [])]) : []),
     [current?.key, position, isMcq],
   );
-
-  useEffect(() => {
-    if (finished && !finishedAnnounced.current) {
-      finishedAnnounced.current = true;
-      cheers.finished();
-    }
-  }, [finished, cheers]);
 
   // Type-in cards start in the answer box.
   useEffect(() => {
@@ -147,7 +141,7 @@ export function Study() {
   const answer = useCallback(
     (grade: Grade) => {
       if (!current || !flipped) return;
-      // Gizmo Style and Type-in answers are cheered when checked; the rest when rated.
+      // Multiple Choice and Type-in answers are cheered when checked; the rest when rated.
       if (!isMcq && !isTypein) cheers.record(grade === 1);
       answerStudy(current.card.id, current.variant, grade);
       setTally((t) => {
@@ -307,7 +301,8 @@ export function Study() {
     );
   }
 
-  const pool = data.cards.filter((c) => !deckId || c.deckId === deckId);
+  const family = deckId ? deckFamilyIds(data, deckId) : null;
+  const pool = data.cards.filter((c) => !family || family.has(c.deckId));
 
   if (liveQueue.length === 0) {
     if (pool.length === 0) {
@@ -366,53 +361,55 @@ export function Study() {
     const nextDue = upcoming.map((i) => i.srs.due).sort()[0];
     const nextCount = nextDue ? upcoming.filter((i) => i.srs.due === nextDue).length : 0;
     return (
-      <div className="sheet">
-        <div className="page study-done">
-          <header className="page-head">
-            <Link to={backTo} className="breadcrumb">
-              <ArrowLeft size={16} aria-hidden="true" />
-              {backLabel}
-            </Link>
-            <h1>That's the session</h1>
-            <p className="page-lede">
-              {unique === firstTryKnown
-                ? `You knew all ${plural(unique, 'card')} on the first try.`
-                : unique - firstTryKnown === 1
-                  ? `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other one until it stuck.`
-                  : `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other ${unique - firstTryKnown} until they stuck.`}
-            </p>
-          </header>
-          <dl className="session-facts">
-            <div>
-              <dt>Cards reviewed</dt>
-              <dd>{unique}</dd>
-            </div>
-            <div>
-              <dt>Answers given</dt>
-              <dd>{tally.answers}</dd>
-            </div>
-            <div>
-              <dt>Next review</dt>
-              <dd className="session-next">{nextDue ? `${plural(nextCount, 'card')} ${formatRelativeDay(nextDue)}` : 'Nothing scheduled'}</dd>
-            </div>
-          </dl>
-          <div className="btn-row">
-            <Link to={backTo} className="btn btn-primary">
-              Back to {backLabel}
-            </Link>
+      <SessionDone
+        backTo={backTo}
+        backLabel={backLabel}
+        kicker="Session"
+        deckName={deck?.name ?? 'All decks'}
+        cardKey={sessionKey}
+        pills={
+          <>
+            <p className="session-pill session-exp">+{cheers.earned} EXP</p>
+            <p className="session-pill">{plural(unique, 'card')}</p>
+          </>
+        }
+        actions={
+          <>
             {deck && (
               <Link to={`/decks/${deck.id}/quiz`} className="btn">
                 <ListChecks size={16} aria-hidden="true" />
                 Test yourself with a quiz
               </Link>
             )}
-            <button type="button" className="btn" onClick={() => restart(true)}>
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => restart(true)}>
               <RotateCcw size={16} aria-hidden="true" />
-              Go through every card again
+              Continue studying
             </button>
+          </>
+        }
+      >
+        <p className="page-lede">
+          {unique === firstTryKnown
+            ? `You knew all ${plural(unique, 'card')} on the first try.`
+            : unique - firstTryKnown === 1
+              ? `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other one until it stuck.`
+              : `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other ${unique - firstTryKnown} until they stuck.`}
+        </p>
+        <dl className="session-facts">
+          <div>
+            <dt>Cards reviewed</dt>
+            <dd>{unique}</dd>
           </div>
-        </div>
-      </div>
+          <div>
+            <dt>Answers given</dt>
+            <dd>{tally.answers}</dd>
+          </div>
+          <div>
+            <dt>Next review</dt>
+            <dd className="session-next">{nextDue ? `${plural(nextCount, 'card')} ${formatRelativeDay(nextDue)}` : 'Nothing scheduled'}</dd>
+          </div>
+        </dl>
+      </SessionDone>
     );
   }
 

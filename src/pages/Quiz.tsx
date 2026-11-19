@@ -3,11 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, FolderOpen, Lightbulb, ListChecks, Play, RotateCcw, X } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { recordQuiz, useData } from '../lib/store';
+import { deckFamilyIds } from '../lib/deckStats';
 import { buildQuiz, canQuiz, shuffle, type Question } from '../lib/quiz';
 import { plural } from '../lib/dates';
 import type { Card } from '../lib/types';
 import { RichText } from '../components/RichText';
 import { SessionBar } from '../components/SessionBar';
+import { SessionDone } from '../components/SessionDone';
 import { StickyNotes } from '../components/StickyNotes';
 import { setNotesOpen, useCardNote, useNotesOpen } from '../lib/notes';
 import { useSessionCheers } from '../lib/useSessionCheers';
@@ -37,9 +39,10 @@ export function Quiz() {
   const { deckId = '' } = useParams();
   const data = useData();
   const deck = data.decks.find((d) => d.id === deckId);
-  // Quizzable versions of the deck's cards: image cards are left out, cloze cards ask their first deletion.
-  const cards = useMemo(() => data.cards.filter((c) => c.deckId === deckId).flatMap(asQuizCard), [data.cards, deckId]);
-  const otherBacks = useMemo(() => data.cards.filter((c) => c.deckId !== deckId).flatMap(asQuizCard).map((c) => c.back), [data.cards, deckId]);
+  // Quizzable versions of the cards in the deck and its sub decks: image cards are left out, cloze cards ask their first deletion.
+  const family = useMemo(() => deckFamilyIds(data, deckId), [data, deckId]);
+  const cards = useMemo(() => data.cards.filter((c) => family.has(c.deckId)).flatMap(asQuizCard), [data.cards, family]);
+  const otherBacks = useMemo(() => data.cards.filter((c) => !family.has(c.deckId)).flatMap(asQuizCard).map((c) => c.back), [data.cards, family]);
 
   const [phase, setPhase] = useState<Phase>('setup');
   const [length, setLength] = useState<number>(() => Math.min(10, cards.length));
@@ -93,7 +96,6 @@ export function Quiz() {
     if (index + 1 >= questions.length) {
       recordQuiz(deckId, answers.map((a) => ({ cardId: a.question.card.id, correct: a.correct })));
       setPhase('done');
-      cheers.finished();
       return;
     }
     cheers.progress((index + 1) / questions.length);
@@ -217,32 +219,35 @@ export function Quiz() {
     const right = answers.filter((a) => a.correct).length;
     const missed = answers.filter((a) => !a.correct);
     const pct = Math.round((right / answers.length) * 100);
+    const studyLink = (
+      <Link to={`/decks/${deck.id}/study`} className="btn">
+        Study {deck.name}
+      </Link>
+    );
     return (
-      <div className="sheet">
-        <div className="page quiz">
-          <header className="page-head">
-            {back}
-            <h1>
+      <SessionDone
+        backTo={`/decks/${deck.id}`}
+        backLabel={deck.name}
+        kicker="Quiz"
+        deckName={deck.name}
+        pills={
+          <>
+            <p className="session-pill session-exp">+{cheers.earned} EXP</p>
+            <p className="session-pill">
               {right} of {answers.length} right
-            </h1>
-            <p className="page-lede">
-              {missed.length === 0
-                ? `A clean sheet: every answer right on ${deck.name}.`
-                : `${pct}% on this run. The ${missed.length === 1 ? 'one you missed is' : `${missed.length} you missed are`} listed below with the right answer.`}
             </p>
-          </header>
-
-          <div className="score-bar" aria-hidden="true">
-            {answers.map((a, i) => (
-              <span key={i} className={a.correct ? 'is-right' : 'is-wrong'} />
-            ))}
-          </div>
-
-          <div className="btn-row">
-            {missed.length > 0 && (
+          </>
+        }
+        actions={
+          missed.length > 0 ? (
+            <>
+              <button type="button" className="btn" onClick={() => start(cards, length)}>
+                New quiz
+              </button>
+              {studyLink}
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary btn-lg"
                 onClick={() => start(
                   missed.map((m) => m.question.card),
                   missed.length,
@@ -251,16 +256,18 @@ export function Quiz() {
                 <RotateCcw size={16} aria-hidden="true" />
                 Retry the {missed.length === 1 ? 'one' : missed.length} you missed
               </button>
-            )}
-            <button type="button" className={`btn${missed.length ? '' : ' btn-primary'}`} onClick={() => start(cards, length)}>
-              New quiz
-            </button>
-            <Link to={`/decks/${deck.id}/study`} className="btn">
-              Study {deck.name}
-            </Link>
-          </div>
-
-          {missed.length > 0 && (
+            </>
+          ) : (
+            <>
+              {studyLink}
+              <button type="button" className="btn btn-primary btn-lg" onClick={() => start(cards, length)}>
+                New quiz
+              </button>
+            </>
+          )
+        }
+        after={
+          missed.length > 0 && (
             <section className="section" aria-labelledby="missed-heading">
               <div className="section-head">
                 <h2 id="missed-heading">To go over</h2>
@@ -287,9 +294,20 @@ export function Quiz() {
                 ))}
               </ul>
             </section>
-          )}
+          )
+        }
+      >
+        <p className="page-lede">
+          {missed.length === 0
+            ? `A clean sheet: every answer right on ${deck.name}.`
+            : `${pct}% on this run. The ${missed.length === 1 ? 'one you missed is' : `${missed.length} you missed are`} listed below with the right answer.`}
+        </p>
+        <div className="score-bar" aria-hidden="true">
+          {answers.map((a, i) => (
+            <span key={i} className={a.correct ? 'is-right' : 'is-wrong'} />
+          ))}
         </div>
-      </div>
+      </SessionDone>
     );
   }
 

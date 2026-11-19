@@ -6,7 +6,7 @@ import { XP } from './xp';
 
 /**
  * Feedback for a study or quiz session: the correct-answer ding, a floating "+EXP",
- * and the pop-ups for streaks of right or wrong answers, every ten answers, halfway and done.
+ * and the pop-ups for streaks of right or wrong answers, every ten answers and halfway.
  */
 export function useSessionCheers() {
   const total = useRef(0);
@@ -46,8 +46,6 @@ export function useSessionCheers() {
     }
   }, []);
 
-  const finished = useCallback(() => showPopup(MESSAGES.deckFinished), []);
-
   const reset = useCallback(() => {
     total.current = 0;
     rightRun.current = 0;
@@ -57,5 +55,5 @@ export function useSessionCheers() {
     setGain(null);
   }, []);
 
-  return { record, progress, finished, reset, gain, earned };
+  return { record, progress, reset, gain, earned };
 }

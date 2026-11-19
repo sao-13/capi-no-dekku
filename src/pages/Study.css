@@ -187,11 +187,11 @@
 .session-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s5);
+  justify-content: center;
+  gap: var(--s3) var(--s5);
   margin: 0;
-  padding: var(--s3) 0;
+  padding-top: var(--s3);
   border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
 }
 
 .session-facts div {
@@ -229,10 +229,6 @@
   .study-answers {
     grid-template-columns: 1fr;
     gap: var(--s1);
-  }
-
-  .session-facts {
-    gap: var(--s3);
   }
 }
 
@@ -293,7 +289,7 @@
   color: var(--muted);
 }
 
-/* Gizmo Style choices */
+/* Multiple Choice options */
 .mcq-options {
   display: grid;
   gap: var(--s1);

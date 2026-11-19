@@ -7,6 +7,8 @@ export interface Deck {
   id: Id;
   name: string;
   description: string;
+  /** Set on sub decks. Only one level: a sub deck's parent is always a top-level deck. */
+  parentId?: Id;
   createdAt: number;
   updatedAt: number;
 }
@@ -55,7 +57,7 @@ export interface Card {
   /** Basic/reversed: the answer. Cloze and occlusion: extra notes shown after answering. */
   back: string;
   occlusion?: Occlusion;
-  /** Gizmo Style (mcq) cards: the three wrong choices. front is the question, back the right answer. */
+  /** Multiple Choice (mcq) cards: the three wrong choices. front is the question, back the right answer. */
   wrong?: string[];
   createdAt: number;
   /** Schedule for the card's first review item (see itemsOf in lib/srs.ts). */

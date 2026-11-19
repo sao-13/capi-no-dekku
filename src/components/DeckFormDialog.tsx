@@ -4,6 +4,8 @@ import { Dialog } from './Dialog';
 interface Props {
   open: boolean;
   mode: 'create' | 'edit';
+  /** Replaces the default "New deck" / "Edit deck details" heading. */
+  title?: string;
   initial?: { name: string; description: string };
   onSubmit: (values: { name: string; description: string }) => void;
   onClose: () => void;
@@ -12,16 +14,16 @@ interface Props {
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 240;
 
-export function DeckFormDialog({ open, mode, initial, onSubmit, onClose }: Props) {
+export function DeckFormDialog({ open, mode, title, initial, onSubmit, onClose }: Props) {
   return (
-    <Dialog open={open} onClose={onClose} title={mode === 'create' ? 'New deck' : 'Edit deck details'}>
+    <Dialog open={open} onClose={onClose} title={title ?? (mode === 'create' ? 'New deck' : 'Edit deck details')}>
       {/* Remount the form each time it opens so it starts from the current values. */}
       {open && <DeckForm mode={mode} initial={initial} onSubmit={onSubmit} onClose={onClose} />}
     </Dialog>
   );
 }
 
-function DeckForm({ mode, initial, onSubmit, onClose }: Omit<Props, 'open'>) {
+function DeckForm({ mode, initial, onSubmit, onClose }: Omit<Props, 'open' | 'title'>) {
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [error, setError] = useState<string | null>(null);

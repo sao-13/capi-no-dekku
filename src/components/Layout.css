@@ -38,16 +38,21 @@ body {
 
 .sidebar .wordmark {
   padding-left: 4px;
-  font-size: 1.5rem;
+  font-size: 2rem;
+  line-height: var(--lh-tight);
   white-space: normal;
 }
 
+/* In the sidebar the Japanese name sits on its own line under the wordmark. */
 .sidebar .wordmark-ja {
-  font-size: 0.6875rem;
+  display: block;
+  margin-top: var(--s-half);
+  font-size: var(--fs-xs);
+  vertical-align: baseline;
   white-space: nowrap;
 }
 
-/* The Japanese name rides beside the wordmark, a step smaller. */
+/* In the phone top bar it rides beside the wordmark, a step smaller. */
 .wordmark-ja {
   font-family: 'Zen Maru Gothic', var(--font-cute);
   font-size: 0.75rem;
@@ -74,8 +79,10 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
-  padding: 6px 4px;
+  /* Wider than the column by 4px each side, so the hover wash has room while the text stays put. */
+  width: calc(100% + 8px);
+  margin-inline: -4px;
+  padding: 6px 8px;
   border: 0;
   border-radius: var(--r-sm);
   background: none;
@@ -86,17 +93,28 @@ body {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  transition: color var(--dur) var(--ease);
+  transition:
+    color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
 }
 
 .side-link:hover {
   color: var(--accent-ink);
+  background: var(--accent-wash);
+  transform: translateX(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-link:hover {
+    transform: none;
+  }
 }
 
 .side-link.active::before {
   content: '';
   position: absolute;
-  left: -14px;
+  left: -10px;
   top: 50%;
   width: 6px;
   height: 6px;

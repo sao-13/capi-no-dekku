@@ -83,10 +83,6 @@
   color: var(--muted);
 }
 
-.deck-table-when {
-  color: var(--muted);
-}
-
 .deck-table-short {
   display: none;
 }

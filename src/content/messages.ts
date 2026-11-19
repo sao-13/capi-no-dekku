@@ -51,6 +51,9 @@ export const DECK_FINISHED = [
   'yay! that’s the whole deck ✿',
 ];
 
+/** Shown big on the card that flips when a deck session or quiz is finished. */
+export const DECK_FINISHED_JA = ['おつかれさま！', 'よくできました！'];
+
 /** Shown when a hint is asked for with no keys left. */
 export const OUT_OF_KEYS = ['oops! ask @ssen.zo for more keys.'];
 
@@ -91,6 +94,7 @@ export const MESSAGES = {
   fiveWrong: pickOnce(FIVE_WRONG),
   tenRight: pickOnce(TEN_RIGHT),
   deckFinished: pickOnce(DECK_FINISHED),
+  deckFinishedJa: pickOnce(DECK_FINISHED_JA),
   outOfKeys: pickOnce(OUT_OF_KEYS),
   levelUp: pickOnce(LEVEL_UP),
 };

@@ -147,6 +147,6 @@ export const TYPE_LABEL: Record<CardType, string> = {
   reversed: 'Basic and reversed',
   cloze: 'Cloze',
   occlusion: 'Image occlusion',
-  mcq: 'Gizmo Style',
+  mcq: 'Multiple Choice',
   typein: 'Type-in',
 };

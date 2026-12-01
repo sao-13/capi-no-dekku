@@ -2,12 +2,12 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { FileDrop } from '../components/FileDrop';
-import { Heatmap } from '../components/Heatmap';
+import { MonthActivity } from '../components/MonthActivity';
 import { DeckTable } from '../components/DeckTable';
 import { Hourglass, SpeechBubble, Tomato } from '../components/Doodles';
 import { openTimerPanel } from '../components/Pomodoro';
 import { formatLongDate, todayKey } from '../lib/dates';
-import { activityByDay, streakInfo } from '../lib/stats';
+import { activityByDay, activityStart, streakInfo } from '../lib/stats';
 import { createDeck, useData } from '../lib/store';
 import { MESSAGES } from '../content/messages';
 import './Today.css';
@@ -26,6 +26,7 @@ export function Today() {
   const today = todayKey();
   const activity = useMemo(() => activityByDay(data.reviews), [data.reviews]);
   const streak = streakInfo(activity, today);
+  const start = useMemo(() => activityStart(data), [data]);
   const [deckName, setDeckName] = useState('');
   const [deckError, setDeckError] = useState<string | null>(null);
 
@@ -105,7 +106,7 @@ export function Today() {
           </Link>
         </div>
         <SpeechBubble className="home-bubble doodle">{streakLine(streak.current, streak.studiedToday)}</SpeechBubble>
-        <Heatmap activity={activity} today={today} maxWeeks={53} />
+        <MonthActivity activity={activity} start={start} today={today} />
       </section>
     </div>
   );

@@ -50,6 +50,46 @@ export function streakInfo(days: Map<DayKey, DayActivity>, today: DayKey): Strea
   return { current, longest, studiedToday, atRisk: !studiedToday && current > 0 };
 }
 
+/** The day the learner began: their earliest deck, card or answer. Null before any of them. */
+export function activityStart(data: Pick<AppData, 'decks' | 'cards' | 'reviews'>): DayKey | null {
+  let first: DayKey | null = null;
+  const take = (day: DayKey) => {
+    if (!first || day < first) first = day;
+  };
+  for (const d of data.decks) take(dayKey(new Date(d.createdAt)));
+  for (const c of data.cards) take(dayKey(new Date(c.createdAt)));
+  for (const r of data.reviews) take(r.day);
+  return first;
+}
+
+/** `start` moved `months` calendar months on, clamped to the month's last day (Jan 31 + 1 = Feb 28). */
+function addMonths(start: DayKey, months: number): DayKey {
+  const s = parseDay(start);
+  const d = new Date(s.getFullYear(), s.getMonth() + months, 1);
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(s.getDate(), lastDay));
+  return dayKey(d);
+}
+
+export interface ActivityMonth {
+  /** 1 for the month that began on the start day, 2 for the next, and so on. */
+  month: number;
+  days: DayKey[];
+}
+
+/** The one-month stretch holding `today`, counted in whole months from the start day. */
+export function activityMonth(start: DayKey, today: DayKey): ActivityMonth {
+  const from = start > today ? today : start;
+  const s = parseDay(from);
+  const t = parseDay(today);
+  let k = Math.max(0, (t.getFullYear() - s.getFullYear()) * 12 + t.getMonth() - s.getMonth());
+  while (k > 0 && addMonths(from, k) > today) k -= 1;
+  const end = addMonths(from, k + 1);
+  const days: DayKey[] = [];
+  for (let d = addMonths(from, k); d < end; d = addDays(d, 1)) days.push(d);
+  return { month: k + 1, days };
+}
+
 /** Shade steps for the activity grid. Fixed thresholds so a square means the same thing every week. */
 export const HEAT_LEVELS = [
   { min: 0, short: 'None' },

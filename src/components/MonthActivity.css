@@ -1,0 +1,136 @@
+.month-activity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+
+/* Seven days to a row, first day top left. Tiles share the controls' crisp ink edge. */
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 32px);
+  grid-auto-rows: 32px;
+  gap: var(--s1);
+  padding: var(--s1);
+  margin: calc(var(--s1) * -1);
+  border-radius: var(--r-control);
+}
+
+.month-cell,
+.month-swatch {
+  display: block;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--heat-0);
+}
+
+.month-cell.level-1,
+.month-swatch.level-1 {
+  background: var(--heat-1);
+}
+
+.month-cell.level-2,
+.month-swatch.level-2 {
+  background: var(--heat-2);
+}
+
+.month-cell.level-3,
+.month-swatch.level-3 {
+  background: var(--heat-3);
+}
+
+.month-cell.level-4,
+.month-swatch.level-4 {
+  background: var(--heat-4);
+}
+
+/* Days still to come: an empty dotted slot, like a disabled control. */
+.month-cell.is-ahead {
+  border-style: dotted;
+  border-color: var(--muted);
+  background: var(--bg);
+}
+
+.month-cell.is-today {
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.month-cell.is-active {
+  outline: 2px dotted var(--focus-ink);
+  outline-offset: 2px;
+}
+
+.month-side {
+  display: grid;
+  gap: var(--s2);
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.month-range {
+  margin: 0;
+  font-weight: 600;
+}
+
+.month-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+}
+
+.month-facts div {
+  display: grid;
+  gap: var(--s-half);
+  min-width: 88px;
+  padding: var(--s1) var(--s2);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+}
+
+.month-facts dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.month-facts dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.month-facts dd .muted {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.month-readout {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: var(--fs-sm);
+}
+
+.month-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.month-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.month-swatch {
+  width: 16px;
+  height: 16px;
+}

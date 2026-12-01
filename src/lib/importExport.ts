@@ -9,7 +9,7 @@ import { plural, todayKey } from './dates';
 import { showToast } from './toast';
 import { newSrs, typeOf } from './srs';
 import type { ParsedRow } from './textImport';
-import type { AppData, Card, CardType, DayKey, Deck, Id, Mask, Occlusion, Srs } from './types';
+import type { AppData, Card, CardType, DayKey, Deck, Id, Mask, MaskColor, Occlusion, Srs } from './types';
 
 export const BACKUP_FORMAT = 'capis-deck';
 export const BACKUP_VERSION = 1;
@@ -20,6 +20,7 @@ const DESCRIPTION_MAX = 2000;
 const TEXT_MAX = 20000;
 const WRONG_MAX = 2000;
 const CARD_TYPES: CardType[] = ['basic', 'reversed', 'cloze', 'occlusion', 'mcq', 'typein'];
+const MASK_COLORS: MaskColor[] = ['blue', 'clay', 'sage', 'mustard', 'plum'];
 const IMAGE_URL = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]*={0,2})$/;
 
 export const NOT_A_BACKUP = 'This file isn’t a Capi’s Deck backup.';
@@ -243,7 +244,9 @@ function readOcclusion(v: unknown): Occlusion | null {
   const masks: Mask[] = [];
   for (const m of v.masks) {
     if (!isObj(m) || !isId(m.id) || !isNum(m.x) || !isNum(m.y) || !isNum(m.w) || !isNum(m.h)) return null;
-    masks.push({ id: m.id, x: m.x, y: m.y, w: m.w, h: m.h });
+    // An unknown colour (from a newer version, say) falls back to the default rather than losing the card.
+    const color = MASK_COLORS.includes(m.color as MaskColor) ? (m.color as MaskColor) : undefined;
+    masks.push({ id: m.id, x: m.x, y: m.y, w: m.w, h: m.h, ...(color && { color }) });
   }
   return { imageId: v.imageId, width: v.width, height: v.height, masks, mode: v.mode };
 }

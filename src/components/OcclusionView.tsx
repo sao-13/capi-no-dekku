@@ -1,7 +1,28 @@
+import type { CSSProperties } from 'react';
 import { ImageOff } from 'lucide-react';
 import { useImageUrl } from '../lib/images';
-import type { Occlusion } from '../lib/types';
+import type { Mask, MaskColor, Occlusion } from '../lib/types';
 import './Occlusion.css';
+
+/** Box colours, from the theme tokens. Blue is the sticky-note title bar; the rest are deck tile colours. */
+export const MASK_COLORS: { id: MaskColor; label: string; css: string }[] = [
+  { id: 'blue', label: 'Blue', css: 'var(--note-bar)' },
+  { id: 'clay', label: 'Clay', css: 'var(--deck-1)' },
+  { id: 'sage', label: 'Sage', css: 'var(--deck-3)' },
+  { id: 'mustard', label: 'Mustard', css: 'var(--deck-2)' },
+  { id: 'plum', label: 'Plum', css: 'var(--deck-5)' },
+];
+
+/** Position and colour of a mask; one with no colour (made before colours) is blue. */
+export function maskStyle(m: Mask): CSSProperties {
+  return {
+    left: `${m.x * 100}%`,
+    top: `${m.y * 100}%`,
+    width: `${m.w * 100}%`,
+    height: `${m.h * 100}%`,
+    '--mask': (MASK_COLORS.find((c) => c.id === m.color) ?? MASK_COLORS[0]).css,
+  } as CSSProperties;
+}
 
 interface Props {
   occlusion: Occlusion;
@@ -36,11 +57,7 @@ export function OcclusionView({ occlusion, active, revealed = false, src, classN
         const covered = active === undefined ? true : isActive ? !revealed : occlusion.mode === 'hide-all';
         if (!covered && !isActive) return null;
         return (
-          <span
-            key={m.id}
-            className={`occl-mask${isActive ? ' is-active' : ''}${covered ? '' : ' is-revealed'}`}
-            style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}
-          />
+          <span key={m.id} className={`occl-mask${isActive ? ' is-active' : ''}${covered ? '' : ' is-revealed'}`} style={maskStyle(m)} />
         );
       })}
     </div>

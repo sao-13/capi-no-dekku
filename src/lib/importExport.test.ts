@@ -90,7 +90,7 @@ async function makeLibrary(world: World) {
       mode: 'hide-all',
       masks: [
         { id: 'm-a', x: 0, y: 0, w: 0.5, h: 0.5 },
-        { id: 'm-b', x: 0.5, y: 0.5, w: 0.25, h: 0.25 },
+        { id: 'm-b', x: 0.5, y: 0.5, w: 0.25, h: 0.25, color: 'clay' },
       ],
     },
   });
@@ -290,6 +290,42 @@ describe('backup import rules', () => {
     expect(Object.keys(data.decks[0]).sort()).toEqual(['createdAt', 'deletedAt', 'description', 'id', 'name', 'updatedAt']);
     expect(data.cards.find((c) => c.front === 'ok')).not.toHaveProperty('extra');
     expect(data.cards.find((c) => c.front === 'bad srs')!.srs.reps).toBe(0);
+  });
+
+  it('keeps box colours and drops an unknown one without losing the card', async () => {
+    const world = await load();
+    const deckId = '00000000-0000-4000-8000-00000000000a';
+    const box = { x: 0, y: 0, w: 0.5, h: 0.5 };
+    const text = backupText(
+      [{ id: deckId, name: 'Map', description: '', createdAt: 1 }],
+      [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          deckId,
+          type: 'occlusion',
+          front: 'Label it',
+          back: '',
+          createdAt: 1,
+          srs,
+          occlusion: {
+            imageId: 'img-1',
+            width: 100,
+            height: 50,
+            mode: 'hide-one',
+            masks: [
+              { id: 'm-a', ...box, color: 'plum' },
+              { id: 'm-b', ...box, color: 'neon' },
+              { id: 'm-c', ...box },
+            ],
+          },
+        },
+      ],
+    );
+    const { result } = await importBackup(world, text);
+    expect(result).toMatchObject({ cards: 1, unreadable: 0 });
+    const masks = world.store.getSnapshot().data.cards[0].occlusion!.masks;
+    expect(masks.map((m) => m.color)).toEqual(['plum', undefined, undefined]);
+    expect(masks[1]).not.toHaveProperty('color');
   });
 
   it('refuses other files and newer versions with a plain message', async () => {

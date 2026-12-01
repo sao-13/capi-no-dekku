@@ -107,7 +107,7 @@ sendSignInLink(email): Promise<{ ok: true } | { ok: false; reason: 'offline' | '
 signOut(): Promise<void>
 saveDisplayName(name): Promise<{ ok: true } | { ok: false; message }>   // signed in: profile row first, then local
 requireAccount(): { allowed: true } | { allowed: false; reason: 'guest' | 'unavailable' | 'offline' }
-statusText(status: SyncStatus): string | null                          // the sync indicator's words
+statusText(status: SyncStatus): string | null                          // the account card's sync words
 ```
 - Client: supabase backend with both env values -> `SupabaseAuthClient`; `fake` in a DEV build -> `FakeAuthClient` over `new FakeServer({ persistKey: 'margin:fake-remote' })`, registered with `configureFakeRemote` (session `margin:fake-session`); otherwise `unavailable`.
 - First state is synchronous: `unavailable` when there is no client, else `margin:account` decides signed-in or guest. `initAuth()` starts sync for a cached account at once, then reconciles with `getUser()`: a user -> signed in; null -> guest; a throw -> keep the cache. `onChange`: a user -> signed in; null only with `SIGNED_OUT` -> guest.
@@ -116,7 +116,7 @@ statusText(status: SyncStatus): string | null                          // the sy
 - Magic link return: after `getUser()` settles, `code`, `error`, `error_code`, `error_description` (query or hash) are removed with `history.replaceState`; an `error_description` shows the error toast "That sign-in link didn't work. ...".
 
 ### UI
-- `SyncStatus` (`components/SyncStatus.tsx`): sidebar `.side-foot` above Customizations, and `compact` in `.topbar-actions` before the Customizations icon. Renders nothing for guests, `unavailable` or sync `off`. One `aria-live="polite"` region speaks on the way into offline, error or blocked and back to synced after one of those. `RefreshCw` spins only with `prefers-reduced-motion: no-preference` and not in No fluff. Not in `FocusLayout`.
+- The sidebar and phone top bar no longer show a sync indicator; `AccountSection`'s sync line (`statusText`) is the one place that shows sync state and errors.
 - `AccountSection` (`components/AccountSection.tsx`): first section of Customizations, `id="account"`. `SHOW_GOOGLE = false` hides the disabled Google button.
 - `SignInGate` (`components/SignInGate.tsx`): `<SignInGate feature="Friends">{children}</SignInGate>` renders children when `requireAccount()` allows, else a `.notice` "Sign in to use this" with the reason.
 
@@ -126,17 +126,23 @@ Online only, signed-in only. Pages use the store in `social/index.ts`; only `sup
 ### SocialApi (`social/api.ts`, rows in `social/types.ts`)
 One call per method. Every failure is a `SocialError { kind: 'offline' | 'auth' | 'invalid' | 'not_found' | 'limit' | 'other'; code? }` (check it with `isSocialError`, by shape).
 ```ts
-getMyProfile(): Promise<MyProfile>            // from('profiles').select('display_name, username, searchable, friend_code, show_streak, show_level, show_accuracy, show_weekly_cards').eq('id', userId).single()
-updateMyProfile(patch): Promise<void>         // from('profiles').update({ username?, searchable?, show_*? }).eq('id', userId)
+getMyProfile(): Promise<MyProfile>            // from('profiles').select('display_name, username, searchable, friend_code, show_streak, show_level, show_accuracy, show_weekly_cards, accessory').eq('id', userId).single()
+updateMyProfile(patch): Promise<void>         // from('profiles').update({ username?, searchable?, show_*?, accessory? }).eq('id', userId)
 getMyStats(): Promise<MyStats>                // rpc('get_my_stats'), first row
 listFriends(): Promise<FriendRow[]>           // rpc('list_friends')
 sendFriendRequest({ code } | { username })    // rpc('send_friend_request', { p_code }) or ({ p_username }), never both -> 'sent' | 'accepted' | 'already_friends'
 respondFriendRequest(id, accept)              // rpc('respond_friend_request', { p_friendship_id, p_accept })
 removeFriend(id) / blockFriend(id)            // rpc('remove_friend' | 'block_friend', { p_friendship_id })
 searchProfiles(query)                         // rpc('search_profiles', { p_query }) -> { username, displayName }[]
-listCircles()                                 // from('circles').select('id, name').order('name')
-createCircle(name) -> id                      // rpc('create_circle', { p_name })
+listCircles()                                 // from('circles').select('id, name, color, mascot').order('name')
+createCircle(name, style?) -> id              // rpc('create_circle', { p_name, p_color?, p_mascot? })
+updateCircle(id, name, style)                 // rpc('update_circle', { p_circle_id, p_name, p_color, p_mascot }); owner only
 getCircle(id) -> CircleDetail                 // rpc('get_circle', { p_circle_id })
+getCircleBoard(id, today) -> CircleBoard      // rpc('get_circle_board', { p_circle_id, p_today }); today = the local day key
+listCircleDecks(id) -> CircleDeck[]           // rpc('list_circle_decks', { p_circle_id })
+shareDeckToCircle(id, deckId) -> circleDeckId // rpc('share_deck_to_circle', { p_circle_id, p_deck_id })
+unshareCircleDeck(circleDeckId)               // rpc('unshare_circle_deck', { p_circle_deck_id })
+getCircleDeck(circleDeckId) -> SharedDeck     // rpc('get_circle_deck', { p_circle_deck_id }); same payload as getSharedDeck
 rotateCircleInvite(id) -> token               // rpc('rotate_circle_invite', { p_circle_id })
 joinCircle(token) -> id                       // rpc('join_circle', { p_token })
 leaveCircle(id)                               // rpc('leave_circle', { p_circle_id })
@@ -151,7 +157,7 @@ submitReport({ kind, ref, reason, details?, token? })  // rpc('submit_report', {
 
 Client error mapping, `toSocialError(error, status)` (pure): `navigator.onLine === false` or a thrown `TypeError`/`AbortError` -> `offline`. Then by SQLSTATE: `42501`, `PGRST301`, `PGRST303` -> `auth`; `22023`, `23514`, `23505` -> `invalid` (code kept); `P0002` -> `not_found`; `54000` -> `limit`. The code is checked before the HTTP status, because PostgREST answers `P0002` and `54000` with 500. Then HTTP 0, 408 and 5xx -> `offline`; 401 -> `auth`; 429 -> `limit`; anything else -> `other`. Server messages never reach the UI: each action picks its own words by kind.
 
-`FakeSocialServer(remote: FakeServer, { persistKey? })` mirrors the SQL bodies in memory: `.as(userId)`, `ensureProfile(userId, name?)`, `failNext(method, kind)`, `offline(bool)`, `reports`. Decks, cards, stats and the clock come from the `FakeServer` (`rows()`, `userStats()`, `clock`), so a share needs a deck that has synced there.
+`FakeSocialServer(remote: FakeServer, { persistKey? })` mirrors the SQL bodies in memory: `.as(userId)`, `ensureProfile(userId, name?)`, `failNext(method, kind)`, `offline(bool)`, and `reports`. It starts empty: no made-up friends or circles. Decks, cards, stats and the clock come from the `FakeServer` (`rows()`, `userStats()`, `clock`), so a share needs a deck that has synced there.
 
 ### Store (`social/index.ts`)
 ```ts
@@ -162,8 +168,8 @@ useSocialAutoRefresh(enabled)                 // Friends page: on mount, on 'onl
 configureSocialApi(factory | null)            // tests; null = choose from the environment again
 // actions return { ok: true; value } | { ok: false; kind; code?; message } and reload what they changed:
 // sendFriendRequest, respondFriendRequest, removeFriend, blockFriend, searchUsernames, setPrivacy (optimistic, reverts on failure),
-// saveUsername (blank clears it and turns search off), createCircle, loadCircle, rotateCircleInvite, joinCircle (+ the circle's name),
-// leaveCircle, removeCircleMember, refreshShares, createDeckShare, revokeDeckShare, getSharedDeck, submitReport
+// saveUsername (blank clears it and turns search off), createCircle(name, style), updateCircle, loadCircle, loadCircleBoard (by todayKey()), loadCircleDecks,
+// shareDeckToCircle, unshareCircleDeck, getCircleDeck, rotateCircleInvite, joinCircle (+ the circle's name), leaveCircle, removeCircleMember, refreshShares, createDeckShare, revokeDeckShare, getSharedDeck, submitReport
 formatSavedAt(savedAt, now); savePendingLink(kind, value) /* guests only */; getPendingLink(); clearPendingLink()
 extractToken(text); cleanCode(raw); isToken(t); friendInviteLink(code); circleInviteLink(token); shareLink(token); copyText(text)
 ```
@@ -177,8 +183,14 @@ extractToken(text); cleanCode(raw); isToken(t); friendInviteLink(code); circleIn
 ### Names (`src/lib/nameFilter.ts`, pure)
 `BLOCKED_WORDS` (the 17 seeded words, same order; a test compares them with the SQL), `NAME_MAX = 40`, `REPORT_DETAILS_MAX = 500`, `nameProblem(raw)`, `checkName(raw)`, `usernameProblem(raw)`, `checkUsername(raw)`. Same rules as `private.name_allowed`. `profile.ts` `checkDisplayName` uses `checkName`, so display names get the word check too, before any server call.
 
+Circle styles: `CIRCLE_COLORS` (`rust`, `navy`, `peach`, `tan`), `CIRCLE_MASCOTS` (`flower`, `heart`, `sleepy`, `plain`), `toCircleColor(v)` (null when unknown or missing: old circles), `toCircleMascot(v)` (`plain` when unknown). `CircleCard.tsx` `circleColor(circle)` falls back to a hash of the id.
+
+`src/lib/startHere.ts`: `markCodeShared()`, `codeShared()`, `useCodeShared()` (localStorage `margin:friends:start`).
+
+Accessories: `ACCESSORIES` (`none`, `flower`, `heart`, `tophat`, `bow`, `leaf`, `crown`, same list as `profiles_accessory_check`) and `toAccessory(v)` (anything else, including caches from before accessories, reads as `none`).
+
 ### UI
-`pages/Friends.tsx` (states by `useSocialGate()`), `pages/SharedDeck.tsx` (route `/share/:token`, document title "Shared deck"), `components/FriendRow.tsx`, `CircleCard.tsx`, `ReportDialog.tsx`, `ShareDeckDialog.tsx` (DeckDetail's "Share deck" button, shown unless accounts are `unavailable`).
+`pages/Friends.tsx` (states by `useSocialGate()`), `pages/SharedDeck.tsx` (route `/share/:token`, document title "Shared deck"), `components/FriendRow.tsx`, `CircleCard.tsx` (`CirclePanel`: scene, streak, leaderboard, shared decks, invite link), `Capybara.tsx` (Capi's sprite with an accessory), `ReportDialog.tsx`, `ShareDeckDialog.tsx` (DeckDetail's "Share deck" button, shown unless accounts are `unavailable`).
 
 ## Supabase (step 4)
 Every function below is executable by `authenticated` only (never `anon`) and raises SQLSTATE `42501` "not signed in" without a session. Call them with `supabase.rpc('name', { p_...: ... })`. All definer functions use `search_path = ''`.
@@ -236,12 +248,14 @@ Order applied: top-level decks, sub decks, cards, progress. Each row is an upser
 
 **`block_friend(p_friendship_id uuid) returns void`**. Either party, any status. The row becomes `blocked` by the caller and disappears for the other person. There is no unblock yet.
 
-**`list_friends()`** returns rows `friendship_id uuid, status text, direction text, display_name text, username text, current_streak int, level int, total_exp bigint, accuracy_30d numeric, cards_7d bigint`. `direction` is `'incoming'`/`'outgoing'` for pending rows, else null. Stats are filled only for accepted friends and only where the friend allows: `show_streak` -> `current_streak`, `show_level` -> `level` and `total_exp`, `show_accuracy` -> `accuracy_30d`, `show_weekly_cards` -> `cards_7d`; otherwise null. Blocked rows are listed only for the blocker, without stats.
+**`list_friends()`** returns rows `friendship_id uuid, status text, direction text, display_name text, username text, accessory text, current_streak int, level int, total_exp bigint, accuracy_30d numeric, cards_7d bigint`. `direction` is `'incoming'`/`'outgoing'` for pending rows, else null. Stats are filled only for accepted friends and only where the friend allows: `show_streak` -> `current_streak`, `show_level` -> `level` and `total_exp`, `show_accuracy` -> `accuracy_30d`, `show_weekly_cards` -> `cards_7d`; otherwise null. Blocked rows are listed only for the blocker, without stats.
 
 **`search_profiles(p_query text)`** returns up to 10 rows `username text, display_name text`, prefix match on usernames of searchable profiles, case-insensitive, excluding the caller and anyone blocked either way. The query is trimmed and must be 3-20 characters (`22023`).
 
 ### Circles
-**`create_circle(p_name text) returns uuid`**: the name is trimmed and must pass the name filter (`22023`); at most 10 owned circles (`54000`). The caller joins as `owner`.
+**`create_circle(p_name text, p_color text default null, p_mascot text default null) returns uuid`** (colour and look from `20261128000100`; the one-argument version was dropped): the name is trimmed and must pass the name filter (`22023`); `p_color` one of `rust`, `navy`, `peach`, `tan` (default `rust`) and `p_mascot` one of `flower`, `heart`, `sleepy`, `plain` (default `plain`), else `22023`; at most 10 owned circles (`54000`). The caller joins as `owner`.
+
+**`update_circle(p_circle_id uuid, p_name text, p_color text, p_mascot text) returns void`**: owner only (`P0002` otherwise); same name, colour and look checks (`22023`).
 
 **`rotate_circle_invite(p_circle_id uuid) returns text`**: owner only; returns the new 64-hex token, old links stop working.
 
@@ -253,12 +267,29 @@ Order applied: top-level decks, sub decks, cards, progress. Each row is an upser
 
 **`get_circle(p_circle_id uuid) returns jsonb`**: members only (`P0002` otherwise).
 ```jsonc
-{ "id": "uuid", "name": "text", "is_owner": true, "invite_token": "64 hex, owner only, else null",
-  "members": [{ "member_id": "uuid", "display_name": "text", "username": "text|null", "role": "owner|member",
+{ "id": "uuid", "name": "text", "color": "navy|null", "mascot": "sleepy", "is_owner": true, "invite_token": "64 hex, owner only, else null",
+  "members": [{ "member_id": "uuid", "display_name": "text", "username": "text|null", "accessory": "none", "role": "owner|member",
                 "is_me": false, "current_streak": 3, "level": 2, "total_exp": 150,
                 "accuracy_30d": 0.8, "cards_7d": null }] }
 ```
 Member stats follow the same `show_*` rules as friends (also for the caller's own entry; use `get_my_stats` for the full set).
+
+**`get_circle_board(p_circle_id uuid, p_today date default null) returns jsonb`** (`20261123000100`): members only (`P0002`). `p_today` is the caller's local date (the same basis as `daily_stats.day`); outside UTC today +/- 1 it falls back to the UTC date.
+```jsonc
+{ "streak": 5,            // consecutive days, since the circle was made (minus a day of slack), on which anyone now in it studied; today not studied yet doesn't break it
+  "studied_today": 3,     // members with cards on p_today: a count only
+  "week_start": "2026-11-23",
+  "weeks": [{ "member_id": "uuid", "week_cards": 96 /* null: hidden by show_weekly_cards (never for the caller) */ }] }
+```
+Cards are summed Monday..Sunday of `p_today`'s week. Hidden members still count toward `streak` and `studied_today`. No circle total is returned; the page adds up only the numbers it can see.
+
+**`list_circle_decks(p_circle_id uuid) returns jsonb`**: members only. `[{ "id", "title", "card_count", "shared_by" (display name), "is_mine", "can_remove" }]`, newest first; decks deleted by their owner are left out. `card_count` counts what a copy gets (live cards of the deck and its sub decks, no occlusion).
+
+**`share_deck_to_circle(p_circle_id uuid, p_deck_id uuid) returns uuid`**: a member shares their own live top-level deck (`P0002` otherwise, also for sub decks); the title is the name cut to 40 characters and must pass the name filter (`22023`); at most 30 per circle (`54000`); sharing the same deck again returns the existing id.
+
+**`unshare_circle_deck(p_circle_deck_id uuid) returns void`**: the sharer or the circle owner (`P0002` otherwise). Leaving or being removed from a circle also takes your shared decks off it (trigger on `circle_members`).
+
+**`get_circle_deck(p_circle_deck_id uuid) returns jsonb`**: members only; exactly the `get_shared_deck` payload (via `private.deck_payload`), so the copy goes through `prepareSharedCopy` and `importData` like a share link.
 
 ### Shares
 **`create_deck_share(p_deck_id uuid) returns text`**: own, not deleted deck (`P0002`); the title is the deck name cut to 40 characters and must pass the name filter (`22023`); at most 50 active shares (`54000`). Returns the token. The owner lists shares with `select id, deck_id, title, token, created_at, revoked_at from deck_shares`.
@@ -283,6 +314,7 @@ Sub decks are ordered by creation and keyed `s1`, `s2`, ...; cards by creation.
 | `circle_member` | `p_ref` = a `member_id` from `get_circle` (not the caller) |
 | `circle` | `p_ref` = a circle the caller belongs to and doesn't own |
 | `deck_share` | `p_token` = a valid share token; `p_ref` is ignored (pass null), since receivers never see share ids |
+| `circle_deck` | `p_ref` = a circle deck id in a circle the caller belongs to, shared by someone else (`20261123000100`) |
 
 The reported user is resolved on the server and never returned.
 

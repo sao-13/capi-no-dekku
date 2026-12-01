@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Play, Settings2 } from 'lucide-react';
 import { todayKey } from '../lib/dates';
 import { deckFamilyIds, parentOf, subDecksOf } from '../lib/deckStats';
 import { isNewCard, itemsOf } from '../lib/srs';
 import { useData } from '../lib/store';
+import { addSampleDeck, TUTORIAL_CARD_COUNT, TUTORIAL_NAME } from '../lib/sample';
 import type { AppData, DayKey } from '../lib/types';
 import './DeckTable.css';
 
@@ -68,8 +69,9 @@ export function DeckTable() {
   const data = useData();
   const today = todayKey();
   const rows = useMemo(() => deckCounts(data, today).filter((r) => r.parentName === null), [data, today]);
-
-  if (!rows.length) return <p className="muted deck-table-empty">No decks yet.</p>;
+  const navigate = useNavigate();
+  // With no decks yet, the tutorial deck waits here as a row and is made on the first click.
+  const openTutorial = (study: boolean) => void addSampleDeck().then((deck) => navigate(study ? `/decks/${deck.id}/study` : `/decks/${deck.id}`));
 
   return (
     <div className="deck-table-wrap">
@@ -88,6 +90,34 @@ export function DeckTable() {
           </tr>
         </thead>
         <tbody>
+          {!rows.length && (
+            <tr>
+              <th scope="row">
+                <button type="button" className="deck-table-name deck-table-tutorial" onClick={() => openTutorial(true)}>
+                  {TUTORIAL_NAME}
+                </button>
+              </th>
+              <td className="num count-new">{TUTORIAL_CARD_COUNT}</td>
+              <td className="num count-due is-zero">0</td>
+              <td className="deck-table-review">
+                <button type="button" className="btn btn-sm" aria-label={`Review ${TUTORIAL_NAME}`} onClick={() => openTutorial(true)}>
+                  <Play size={14} aria-hidden="true" />
+                  Review
+                </button>
+              </td>
+              <td className="deck-table-gear">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Open ${TUTORIAL_NAME}: cards and options`}
+                  title="Cards and options"
+                  onClick={() => openTutorial(false)}
+                >
+                  <Settings2 size={16} aria-hidden="true" />
+                </button>
+              </td>
+            </tr>
+          )}
           {rows.map((r) => (
             <tr key={r.id}>
               <th scope="row">

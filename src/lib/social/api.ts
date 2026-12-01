@@ -1,4 +1,4 @@
-import type { CircleDetail, CircleSummary, DeckShare, FriendRow, MyProfile, MyStats, ProfilePatch, ReportInput, SharedDeck } from './types';
+import type { CircleBoard, CircleDeck, CircleDetail, CircleStyle, CircleSummary, DeckShare, FriendRow, MyProfile, MyStats, ProfilePatch, ReportInput, SharedDeck } from './types';
 
 /**
  * The social server, one call per method. Implemented by SupabaseSocial (RPC names and `p_*`
@@ -16,8 +16,16 @@ export interface SocialApi {
   blockFriend(friendshipId: string): Promise<void>;
   searchProfiles(query: string): Promise<{ username: string; displayName: string }[]>;
   listCircles(): Promise<CircleSummary[]>;
-  createCircle(name: string): Promise<string>;
+  createCircle(name: string, style?: CircleStyle): Promise<string>;
+  /** Owner only. */
+  updateCircle(circleId: string, name: string, style: CircleStyle): Promise<void>;
   getCircle(circleId: string): Promise<CircleDetail>;
+  /** `today` is the caller's local day key. */
+  getCircleBoard(circleId: string, today: string): Promise<CircleBoard>;
+  listCircleDecks(circleId: string): Promise<CircleDeck[]>;
+  shareDeckToCircle(circleId: string, deckId: string): Promise<string>;
+  unshareCircleDeck(circleDeckId: string): Promise<void>;
+  getCircleDeck(circleDeckId: string): Promise<SharedDeck>;
   rotateCircleInvite(circleId: string): Promise<string>;
   joinCircle(token: string): Promise<string>;
   leaveCircle(circleId: string): Promise<void>;

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { BACKEND, getSupabase } from '../backend';
 import { getAccount, getFakeServer, onAccountChange, useAccount, type Account } from '../auth';
-import { addDays, dayKey, formatShortDate, plural } from '../dates';
+import { addDays, dayKey, formatShortDate, plural, todayKey } from '../dates';
 import { checkUsername } from '../nameFilter';
 import { shownName } from '../profile';
 import { showToast } from '../toast';
@@ -10,7 +10,9 @@ import { FakeSocialServer } from './fakeSocial';
 import { SupabaseSocial } from './supabaseSocial';
 import {
   isSocialError,
+  toAccessory,
   type CircleDetail,
+  type CircleStyle,
   type CircleSummary,
   type DeckShare,
   type FriendRow,
@@ -115,7 +117,12 @@ function readCache(userId: string): CacheFile | null {
     const raw = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as Partial<CacheFile> | null;
     if (!raw || raw.v !== 1 || raw.userId !== userId || typeof raw.savedAt !== 'number') return null;
     if (!raw.profile || typeof raw.profile.friendCode !== 'string' || !Array.isArray(raw.friends)) return null;
-    return raw as CacheFile;
+    // Caches from before accessories have none.
+    return {
+      ...(raw as CacheFile),
+      profile: { ...raw.profile, accessory: toAccessory(raw.profile.accessory) },
+      friends: raw.friends.map((f) => ({ ...f, accessory: toAccessory(f.accessory) })),
+    };
   } catch {
     return null;
   }
@@ -449,11 +456,20 @@ async function setUsername(patch: ProfilePatch) {
   return result;
 }
 
-export function createCircle(name: string) {
-  return act((api) => api.createCircle(name), {
+export function createCircle(name: string, style: CircleStyle) {
+  return act((api) => api.createCircle(name, style), {
     invalid: 'Try a different name.',
     limit: 'You can own up to 10 circles.',
     other: 'Couldn’t make the circle. Try again in a moment.',
+  }, ['circles']);
+}
+
+/** Owner only: rename and restyle. Reloads the circle list. */
+export function updateCircle(circleId: string, name: string, style: CircleStyle) {
+  return act((api) => api.updateCircle(circleId, name, style), {
+    invalid: 'Try a different name.',
+    not_found: 'Only the owner can change this circle.',
+    other: 'Couldn’t save the circle. Try again in a moment.',
   }, ['circles']);
 }
 
@@ -461,6 +477,35 @@ export function loadCircle(circleId: string) {
   return act((api) => api.getCircle(circleId), {
     not_found: 'This circle isn’t there anymore.',
     other: 'Couldn’t load this circle. Try again in a moment.',
+  });
+}
+
+/** The circle streak, today's count and this week's cards, by the local date. */
+export function loadCircleBoard(circleId: string) {
+  return act((api) => api.getCircleBoard(circleId, todayKey()), { other: 'Couldn’t load the leaderboard. Try again in a moment.' });
+}
+
+export function loadCircleDecks(circleId: string) {
+  return act((api) => api.listCircleDecks(circleId), { other: 'Couldn’t load the shared decks. Try again in a moment.' });
+}
+
+export function shareDeckToCircle(circleId: string, deckId: string) {
+  return act((api) => api.shareDeckToCircle(circleId, deckId), {
+    invalid: 'This deck’s name can’t be shared. Rename the deck, then try again.',
+    not_found: 'This deck hasn’t synced yet. Wait until it says Synced, then try again.',
+    limit: 'This circle has 30 shared decks. Take one off first.',
+    other: 'Couldn’t share the deck. Try again in a moment.',
+  });
+}
+
+export function unshareCircleDeck(circleDeckId: string) {
+  return act((api) => api.unshareCircleDeck(circleDeckId), { other: 'Couldn’t take the deck off. Try again in a moment.' });
+}
+
+export function getCircleDeck(circleDeckId: string): Promise<{ ok: true; value: SharedDeck } | Fail> {
+  return act((api) => api.getCircleDeck(circleDeckId), {
+    not_found: 'This deck isn’t shared here anymore.',
+    other: 'Couldn’t copy the deck. Try again in a moment.',
   });
 }
 

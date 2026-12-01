@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Brackets, FilePlus, Highlighter, ImagePlus, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeftRight, Brackets, FilePlus, Highlighter, ImagePlus, PanelLeft, PanelLeftClose, TriangleAlert, X } from 'lucide-react';
 import { CardEditor, type CardEditorHandle } from '../components/CardEditor';
-import { CardSummary } from '../components/CardContent';
+import { CardRow } from '../components/CardRow';
 import { FileDrop, isImageFile, STUDIO_ACCEPT } from '../components/FileDrop';
 import { DocxView, ImageView, PdfView, ZoomBar, type ViewKind } from '../components/DocViewer';
 import { draftToInput, emptyDraft, imageDraftFrom, nextDraft, validateDraft, type CardDraft } from '../lib/draft';
 import { ExtractError, extensionOf, extractText } from '../lib/extract';
-import { takePendingFiles } from '../lib/pendingFiles';
-import { addCard, createDeck, uid, useData } from '../lib/store';
+import { forgetStudioFile, keepStudioFile, loadStudioDocs, saveStudioDocs, takePendingFiles } from '../lib/pendingFiles';
+import { addCard, createDeck, deleteCard, restoreCard, uid, useData } from '../lib/store';
 import { deckPath, subDecksOf, topLevelDecks } from '../lib/deckStats';
 import { plural } from '../lib/dates';
 import { showToast } from '../lib/toast';
@@ -141,6 +141,9 @@ const readSide = (): Side => {
   }
 };
 
+/** Cards shown in the History list at first, and added by each "Show more". */
+const HISTORY_PAGE = 20;
+
 interface Selection {
   text: string;
   spans: Span[];
@@ -151,13 +154,15 @@ interface Selection {
 
 export function Studio() {
   const data = useData();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [docs, setDocs] = useState<Doc[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [side, setSide] = useState<Side>(readSide);
   const [split, setSplitState] = useState(readSplit);
   const studioRef = useRef<HTMLDivElement>(null);
   const [mobileView, setMobileView] = useState<'doc' | 'card'>('doc');
+  // The sidebar starts hidden on every visit so the cards get the room; not remembered.
+  const [sidebarShown, setSidebarShown] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
 
   const [draft, setDraft] = useState<CardDraft>(() => emptyDraft());
@@ -169,7 +174,7 @@ export function Studio() {
     return [...data.decks].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id ?? 'new';
   });
   const [newDeckName, setNewDeckName] = useState('');
-  const [added, setAdded] = useState<string[]>([]);
+  const [historyShown, setHistoryShown] = useState(HISTORY_PAGE);
 
   const readerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<CardEditorHandle>(null);
@@ -177,16 +182,17 @@ export function Studio() {
   const active = docs.find((d) => d.id === activeId) ?? null;
   const update = (id: string, patch: Partial<Doc>) => setDocs((list) => list.map((d) => (d.id === id ? { ...d, ...patch } : d)));
 
-  const openFiles = useCallback(async (files: File[]) => {
+  /** Open files as new tabs; `ids` reuses the ids of files restored after a reload. */
+  const openFiles = useCallback(async (files: File[], ids?: string[]) => {
     const kindOf = (file: File): ViewKind => {
       if (isImageFile(file)) return 'image';
       const ext = extensionOf(file.name);
       return ext === 'pdf' ? 'pdf' : ext === 'docx' ? 'docx' : 'text';
     };
-    const entries: Doc[] = files.map((file) => {
+    const entries: Doc[] = files.map((file, i) => {
       const kind = kindOf(file);
       return {
-        id: uid(),
+        id: ids?.[i] ?? uid(),
         name: file.name,
         kind,
         file,
@@ -197,6 +203,7 @@ export function Studio() {
         ...(kind === 'image' && { image: { url: URL.createObjectURL(file), file } }),
       };
     });
+    if (!ids) for (const entry of entries) keepStudioFile(entry.id, entry.file);
     setDocs((list) => [...list, ...entries]);
     setActiveId(entries[0]?.id ?? null);
     setMobileView('doc');
@@ -215,11 +222,69 @@ export function Studio() {
     }
   }, []);
 
-  // Files confirmed on another page arrive here.
+  // Reopen the files that were open before a reload or leaving the page, then any confirmed on another page.
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
-    const pending = takePendingFiles();
-    if (pending.length) openFiles(pending);
+    let cancelled = false;
+    loadStudioDocs().then(({ docs: saved, active: savedActive }) => {
+      if (cancelled) return;
+      if (saved.length) {
+        openFiles(
+          saved.map((d) => d.file),
+          saved.map((d) => d.id),
+        );
+        if (savedActive && saved.some((d) => d.id === savedActive)) setActiveId(savedActive);
+      }
+      setRestored(true);
+      const pending = takePendingFiles();
+      if (pending.length) openFiles(pending);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [openFiles]);
+
+  const docList = JSON.stringify(docs.map((d) => ({ id: d.id, name: d.name })));
+  useEffect(() => {
+    if (restored) saveStudioDocs({ docs: JSON.parse(docList), active: activeId });
+  }, [restored, docList, activeId]);
+
+  const docsRef = useRef(docs);
+  docsRef.current = docs;
+  useEffect(
+    () => () => {
+      for (const d of docsRef.current) if (d.image) URL.revokeObjectURL(d.image.url);
+    },
+    [],
+  );
+
+  // A file dropped outside a drop zone would make the browser leave the page to show it.
+  useEffect(() => {
+    const block = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+    };
+    window.addEventListener('dragover', block);
+    window.addEventListener('drop', block);
+    return () => {
+      window.removeEventListener('dragover', block);
+      window.removeEventListener('drop', block);
+    };
+  }, []);
+
+  // The chosen deck stays in the address, so a reload keeps it.
+  useEffect(() => {
+    const want = deckChoice === 'new' ? null : deckChoice;
+    if (params.get('deck') === want) return;
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (want) next.set('deck', want);
+        else next.delete('deck');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [deckChoice, params, setParams]);
 
   // Track text selected inside the document and place the toolbar above it. Re-placed on scroll and resize.
   useEffect(() => {
@@ -288,6 +353,7 @@ export function Studio() {
   function closeDoc(id: string) {
     const doc = docs.find((d) => d.id === id);
     if (doc?.image) URL.revokeObjectURL(doc.image.url);
+    forgetStudioFile(id);
     const rest = docs.filter((d) => d.id !== id);
     setDocs(rest);
     if (activeId === id) setActiveId(rest[0]?.id ?? null);
@@ -363,8 +429,7 @@ export function Studio() {
     }
     setSaving(true);
     try {
-      const card = addCard(deckId, await draftToInput(draft));
-      setAdded((a) => [card.id, ...a]);
+      addCard(deckId, await draftToInput(draft));
       setDraft(nextDraft(draft));
       setError(null);
       editorRef.current?.focus();
@@ -394,19 +459,37 @@ export function Studio() {
     setZoom(Math.max(0.3, Math.min(3, room / active.fitWidth)));
   };
 
-  const addedCards = useMemo(() => added.map((id) => data.cards.find((c) => c.id === id)).filter((c) => c !== undefined), [added, data.cards]);
+  const history = useMemo(
+    () => (deckChoice === 'new' ? [] : data.cards.filter((c) => c.deckId === deckChoice).sort((a, b) => b.createdAt - a.createdAt)),
+    [deckChoice, data.cards],
+  );
   const deckName = data.decks.find((d) => d.id === deckChoice)?.name;
 
   return (
-    <div ref={studioRef} className={`studio cards-${side} show-${mobileView}`} style={{ '--split': split } as React.CSSProperties}>
+    <div
+      ref={studioRef}
+      className={`studio cards-${side} show-${mobileView}${sidebarShown ? '' : ' sidebar-hidden'}`}
+      style={{ '--split': split } as React.CSSProperties}
+    >
       <header className="studio-head">
+        <button
+          type="button"
+          className="icon-btn studio-sidebar-toggle"
+          aria-label={sidebarShown ? 'Hide sidebar' : 'Show sidebar'}
+          title={sidebarShown ? 'Hide sidebar' : 'Show sidebar'}
+          aria-expanded={sidebarShown}
+          aria-controls="sidebar"
+          onClick={() => setSidebarShown((v) => !v)}
+        >
+          {sidebarShown ? <PanelLeftClose size={18} aria-hidden="true" /> : <PanelLeft size={18} aria-hidden="true" />}
+        </button>
         <h1 className="studio-title">Card studio</h1>
         <div className="segmented studio-switch" role="group" aria-label="Show">
           <button type="button" className="segmented-option" aria-pressed={mobileView === 'doc'} onClick={() => setMobileView('doc')}>
             Document
           </button>
           <button type="button" className="segmented-option" aria-pressed={mobileView === 'card'} onClick={() => setMobileView('card')}>
-            Card{added.length ? ` (${added.length})` : ''}
+            Card{history.length ? ` (${history.length})` : ''}
           </button>
         </div>
         <button type="button" className="btn btn-sm studio-swap" onClick={swapSide}>
@@ -609,7 +692,15 @@ export function Studio() {
             <label className="field-label" htmlFor="studio-deck">
               Add to deck
             </label>
-            <select id="studio-deck" className="select" value={deckChoice} onChange={(e) => setDeckChoice(e.target.value)}>
+            <select
+              id="studio-deck"
+              className="select"
+              value={deckChoice}
+              onChange={(e) => {
+                setDeckChoice(e.target.value);
+                setHistoryShown(HISTORY_PAGE);
+              }}
+            >
               {topLevelDecks(data)
                 .flatMap((d) => [d, ...subDecksOf(data, d.id)])
                 .map((d) => (
@@ -657,19 +748,34 @@ export function Studio() {
           </span>
         </div>
 
-        {addedCards.length > 0 && (
+        {history.length > 0 && (
           <div className="studio-added">
             <div className="section-head">
-              <h3>Made this session</h3>
-              <span className="section-aside">{plural(addedCards.length, 'card')}</span>
+              <h3 id="studio-history" tabIndex={-1}>
+                History
+              </h3>
+              <span className="section-aside">{plural(history.length, 'card')}</span>
             </div>
             <ul className="card-list">
-              {addedCards.slice(0, 20).map((c) => (
-                <li key={c.id} className="card-row is-compact">
-                  <CardSummary card={c} />
-                </li>
+              {history.slice(0, historyShown).map((c) => (
+                <CardRow
+                  key={c.id}
+                  card={c}
+                  className="is-compact"
+                  onDelete={() => {
+                    const removed = deleteCard(c.id);
+                    if (removed) showToast('Card deleted.', { action: { label: 'Undo', onClick: () => restoreCard(removed) } });
+                    // The row and its button are gone; keep keyboard users anchored in the list.
+                    requestAnimationFrame(() => document.getElementById('studio-history')?.focus());
+                  }}
+                />
               ))}
             </ul>
+            {history.length > historyShown && (
+              <button type="button" className="btn btn-sm" onClick={() => setHistoryShown((n) => n + HISTORY_PAGE)}>
+                Show more
+              </button>
+            )}
             {deckChoice !== 'new' && (
               <Link to={`/decks/${deckChoice}`} className="btn btn-sm">
                 Open {deckName}

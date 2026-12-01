@@ -38,15 +38,46 @@
 
   --r-sm: 6px;
   --r-md: 8px;
+  /* Retro controls (buttons, fields, switches): near-square corners. */
+  --r-control: 3px;
 
   --measure: 68ch;
   --topbar-h: 56px;
-  --sidebar-w: 244px;
+  /* --sidebar-w is the room the sidebar takes (0 when hidden or absent); --sidebar-full is its own width. */
+  --sidebar-full: 244px;
+  --sidebar-w: var(--sidebar-full);
   --content-max: 1240px;
   --font-cute: 'DotGothic16', 'Pixelify Sans', var(--font-sans);
 
+  /*
+    Retro controls: --ink draws control borders, hard shadows and the dotted focus ring (the text
+    colour softened a little, so light on the dark themes; >= 8.9:1 on --bg). --field-shade is the
+    darker inner top/left line of sunken fields, per theme.
+  */
+  --ink: color-mix(in srgb, var(--text) 88%, var(--bg));
+  --focus-ink: var(--ink);
+
   --dur: 180ms;
   --ease: ease;
+
+  /*
+    Friends cards ("friendly colors"). Rust and navy are dark fills with their own ink (navy is the
+    sticky-note --note-bar); peach and tan are washes of --deck-1 / --deck-2 into --bg with --text,
+    where --muted and --danger are swapped for the stronger --fc-wash-* below. --paper-muted and
+    --paper-danger keep the page's own values for paper cards nested inside a coloured one.
+    Lowest ratios (light / dark / midnight): rust ink 6.2 / 7.2 / 8.4, navy ink 5.1 / 6.1 / 7.9,
+    peach text 7.3 / 8.8 / 9.7, peach muted 5.2 / 6.3 / 6.9, peach danger 5.3 / 5.8 / 6.5,
+    tan muted 7.4 / 7.0 / 7.5; a disabled button (--paper-muted on --surface-raised) 4.6 / 5.2 / 5.6.
+  */
+  --paper-muted: var(--muted);
+  --paper-danger: var(--danger);
+  --fc-navy: var(--note-bar);
+  --fc-navy-ink: var(--note-bar-ink);
+  --fc-peach: color-mix(in srgb, var(--deck-1) var(--fc-peach-mix), var(--bg));
+  --fc-tan: color-mix(in srgb, var(--deck-2) var(--fc-tan-mix), var(--bg));
+  --fc-wash-muted: color-mix(in srgb, var(--text) 55%, var(--muted));
+  --fc-wash-danger: color-mix(in srgb, var(--danger) 50%, var(--text));
+  --fc-line: color-mix(in srgb, var(--text) 80%, var(--bg));
 
   /*
     Panel see-through (Customizations slider). --panel-t runs -1 (glass) to 0 (the theme's
@@ -107,6 +138,11 @@
   --deck-6: #a26f6a;
   --deck-7: #75743f;
   --deck-8: #5a7c78;
+  --field-shade: #0f0c09;
+  --fc-rust: #7a3a25;
+  --fc-rust-ink: #f2ebdd;
+  --fc-peach-mix: 42%;
+  --fc-tan-mix: 28%;
 }
 
 :root[data-theme='light'] {
@@ -150,6 +186,11 @@
   --deck-6: #c48c86;
   --deck-7: #8f8d52;
   --deck-8: #739894;
+  --field-shade: #bab3a6;
+  --fc-rust: #9c4129;
+  --fc-rust-ink: #fbf8f2;
+  --fc-peach-mix: 52%;
+  --fc-tan-mix: 30%;
 }
 
 /* Font sets (Customizations > Fonts) */
@@ -203,6 +244,11 @@
   --deck-6: #845a56;
   --deck-7: #5f5e34;
   --deck-8: #48655f;
+  --field-shade: #000000;
+  --fc-rust: #5e2b1b;
+  --fc-rust-ink: #e6dccb;
+  --fc-peach-mix: 45%;
+  --fc-tan-mix: 30%;
 }
 
 /* Plain fonts for No fluff mode */

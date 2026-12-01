@@ -75,6 +75,11 @@
   inset: 0;
   overflow: clip;
   line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
   text-align: initial;
   transform-origin: 0 0;
   z-index: 0;
@@ -89,6 +94,14 @@
   white-space: pre;
   cursor: text;
   transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.pdf-page .textLayer span[role='img'] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
 }
 
 .pdf-page .textLayer > :not(.markedContent),
@@ -105,8 +118,9 @@
   display: contents;
 }
 
+/* A soft marker-pen wash over the drawn text; the text layer's own glyphs stay invisible. */
 .pdf-page .textLayer ::selection {
-  background: color-mix(in srgb, var(--highlight) 50%, transparent);
+  background: color-mix(in srgb, var(--highlight) 35%, transparent);
   color: transparent;
 }
 
@@ -120,6 +134,7 @@
   display: block;
   z-index: 0;
   cursor: default;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -133,9 +148,17 @@
   min-width: 100%;
 }
 
+/* The gaps between pages can't start or catch a selection, so a drag across them doesn't jump. */
 .docx-view .docx-wrapper {
   background: transparent !important;
   padding: var(--s2) !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.docx-view .docx-wrapper > section.docx {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .docx-view .docx-wrapper > section.docx {

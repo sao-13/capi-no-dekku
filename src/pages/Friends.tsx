@@ -1,14 +1,16 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CircleAlert, Copy, Link2, RefreshCw, Search, UserPlus, Users, WifiOff } from 'lucide-react';
+import { Check, CircleAlert, Copy, Link2, Plus, RefreshCw, Search, UserPlus, Users, WifiOff } from 'lucide-react';
+import { ACCESSORY_LABEL, Capybara } from '../components/Capybara';
+import { CirclePanel, CircleStyleFields, Mascot, circleColor } from '../components/CircleCard';
 import { ConfirmDialog } from '../components/Dialog';
-import { CircleCard } from '../components/CircleCard';
-import { FriendRow, StatTags, hasStats } from '../components/FriendRow';
+import { FriendRow } from '../components/FriendRow';
 import { ReportDialog, type ReportTarget } from '../components/ReportDialog';
 import { SignInGate } from '../components/SignInGate';
 import { dayKey, formatShortDate, plural } from '../lib/dates';
 import { checkName } from '../lib/nameFilter';
 import {
+  ACCESSORIES,
   REQUEST_RESULT,
   blockFriend,
   cleanCode,
@@ -34,18 +36,22 @@ import {
   useSocial,
   useSocialAutoRefresh,
   useSocialGate,
+  type Accessory,
+  type CircleStyle,
+  type CircleSummary,
   type DeckShare,
   type FriendRow as Friend,
   type MyProfile,
-  type MyStats,
   type PendingLink,
   type ProfilePatch,
-  type Stats,
 } from '../lib/social';
+import { markCodeShared, useCodeShared } from '../lib/startHere';
 import { showToast } from '../lib/toast';
 import './Friends.css';
 
 const LEDE = 'Study together. Only friends and people in your circles see your stats.';
+
+type Tone = 'paper' | 'rust' | 'navy' | 'peach' | 'tan';
 
 interface Confirm {
   title: string;
@@ -91,6 +97,50 @@ export function Friends() {
   return <SocialFriends key={gate.userId} offline={gate.mode === 'offline'} />;
 }
 
+/** The top card: the page title, the lede and your capybara. */
+function Hero({ accessory }: { accessory: Accessory }) {
+  return (
+    <header className="fc-card is-paper friends-hero">
+      <h1>Friends</h1>
+      <p className="friends-lede">{LEDE}</p>
+      <span className="friends-hero-capy" aria-hidden="true">
+        <Capybara accessory={accessory} size={144} />
+      </span>
+    </header>
+  );
+}
+
+const STEPS = ['Share your friend code', 'Add your first friend', 'Create or join a circle'];
+
+/** "Start here": three first steps; hidden once all are done. */
+function StartHere({ done }: { done: [boolean, boolean, boolean] }) {
+  const id = useId();
+  const count = done.filter(Boolean).length;
+  if (count === 3) return null;
+  return (
+    <section className="fc-card is-navy friends-start" aria-labelledby={id}>
+      <div className="fc-head">
+        <h2 id={id}>Start here</h2>
+        <span className="friends-start-count">{count} of 3 done</span>
+      </div>
+      <span className="friends-start-bar" aria-hidden="true">
+        <span className="friends-start-fill" style={{ width: `${(count / 3) * 100}%` }} />
+      </span>
+      <ol className="friends-steps">
+        {STEPS.map((label, i) => (
+          <li key={label} className={done[i] ? 'is-done' : undefined}>
+            <span className="friends-step-num" aria-hidden="true">
+              {done[i] ? <Check size={14} /> : i + 1}
+            </span>
+            <span className="friends-step-label">{label}</span>
+            <span className="friends-step-state">{done[i] ? 'Done' : 'To do'}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function GuestFriends() {
   const params = useLinkParams();
   const [kept] = useState(() => {
@@ -98,30 +148,52 @@ function GuestFriends() {
     if (params.join) return savePendingLink('circle', params.join);
     return false;
   });
+  const [live, setLive] = useState('');
   return (
     <div className="page friends">
-      <header className="page-head">
-        <h1>Friends</h1>
-        <p className="page-lede">{LEDE}</p>
-      </header>
+      <div className="friends-pair friends-top">
+        <Hero accessory="none" />
+        <StartHere done={[false, false, false]} />
+      </div>
       <SignInGate feature="Friends">{null}</SignInGate>
       {kept && <p className="muted">We’ll keep your link. Open Friends again after signing in.</p>}
+      <Circles circles={[]} loaded failed={false} offline={false} guest joinToken={null} clearJoin={() => {}} announce={setLive} />
+      <p className="visually-hidden" aria-live="polite">
+        {live}
+      </p>
     </div>
   );
 }
 
-function Section({ title, aside, children, head }: { title: string; aside?: ReactNode; head?: ReactNode; children: ReactNode }) {
+/** A coloured card with an h2, optionally numbered like the Start here steps. */
+function Card({
+  title,
+  tone,
+  step,
+  head,
+  className,
+  children,
+}: {
+  title: string;
+  tone: Tone;
+  step?: number;
+  head?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <section className="section" aria-labelledby={id}>
-      <div className="section-head">
-        <h2 id={id}>{title}</h2>
-        {(aside !== undefined || head) && (
-          <div className="friends-head-aside">
-            {aside !== undefined && <span className="section-aside">{aside}</span>}
-            {head}
-          </div>
-        )}
+    <section className={`fc-card is-${tone}${className ? ` ${className}` : ''}`} aria-labelledby={id}>
+      <div className="fc-head">
+        <h2 id={id}>
+          {step !== undefined && (
+            <span className="fc-step" aria-hidden="true">
+              {step}
+            </span>
+          )}
+          {title}
+        </h2>
+        {head}
       </div>
       {children}
     </section>
@@ -158,13 +230,15 @@ function SocialFriends({ offline }: { offline: boolean }) {
   }
 
   const firstLoad = social.savedAt === null && !offline && social.status !== 'error';
+  const codeShared = useCodeShared();
+  const invite = social.profile ? friendInviteLink(social.profile.friendCode) : null;
 
   return (
     <div className="page friends">
-      <header className="page-head">
-        <h1>Friends</h1>
-        <p className="page-lede">{LEDE}</p>
-      </header>
+      <div className="friends-pair friends-top">
+        <Hero accessory={social.profile?.accessory ?? 'none'} />
+        <StartHere done={[codeShared, social.friends.some((f) => f.status === 'accepted'), social.circlesLoaded && social.circles.length > 0]} />
+      </div>
 
       {offline && (
         <div className="notice" role="status">
@@ -221,14 +295,16 @@ function SocialFriends({ offline }: { offline: boolean }) {
         </div>
       )}
 
-      <AddFriend profile={social.profile} offline={offline} loading={firstLoad} prefill={prefill} announce={announce} />
+      <div className="friends-pair">
+        <FriendCode profile={social.profile} loading={firstLoad} />
+        <AddFriend offline={offline} prefill={prefill} announce={announce} />
+      </div>
 
       <Requests friends={social.friends} offline={offline} announce={announce} setConfirm={setConfirm} setReport={setReport} />
 
       <FriendsList
         friends={social.friends}
-        profile={social.profile}
-        stats={social.stats}
+        invite={invite}
         offline={offline}
         loading={firstLoad}
         status={social.status}
@@ -239,11 +315,19 @@ function SocialFriends({ offline }: { offline: boolean }) {
         setReport={setReport}
       />
 
-      <Circles circles={social.circles} loaded={social.circlesLoaded} failed={social.circlesFailed} offline={offline} joinToken={joinToken} clearJoin={() => setJoinToken(null)} announce={announce} />
-
-      <Privacy profile={social.profile} offline={offline} loading={firstLoad} />
+      <Circles
+        circles={social.circles}
+        loaded={social.circlesLoaded}
+        failed={social.circlesFailed}
+        offline={offline}
+        joinToken={joinToken}
+        clearJoin={() => setJoinToken(null)}
+        announce={announce}
+      />
 
       <Shares shares={social.shares} loaded={social.sharesLoaded} offline={offline} announce={announce} setConfirm={setConfirm} />
+
+      <Privacy profile={social.profile} offline={offline} loading={firstLoad} />
 
       <p className="visually-hidden" aria-live="polite">
         {live}
@@ -266,18 +350,61 @@ function SocialFriends({ offline }: { offline: boolean }) {
   );
 }
 
-/* Add a friend */
+/* 1 Share your friend code */
+
+function copyAndTick(text: string) {
+  void copyText(text).then((ok) => {
+    if (ok) markCodeShared();
+  });
+}
+
+function FriendCode({ profile, loading }: { profile: MyProfile | null; loading: boolean }) {
+  const id = useId();
+  const friendCode = profile?.friendCode ?? null;
+  const invite = friendCode ? friendInviteLink(friendCode) : null;
+  return (
+    <Card title="Share your friend code" tone="rust" step={1} className="friends-code-card">
+      <p>Anyone you give it to can send you a friend request.</p>
+      {friendCode ? (
+        <span className="friends-code" aria-label={`Friend code: ${[...friendCode].join(' ')}`}>
+          {friendCode}
+        </span>
+      ) : loading ? (
+        <span className="skeleton friends-code-skeleton" aria-hidden="true" />
+      ) : (
+        <p>Your code shows here once you’re online.</p>
+      )}
+      {friendCode && invite && (
+        <>
+          <div className="btn-row">
+            <button type="button" className="btn btn-sm" onClick={() => copyAndTick(friendCode)}>
+              <Copy size={16} aria-hidden="true" />
+              Copy code
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => copyAndTick(invite)}>
+              <Link2 size={16} aria-hidden="true" />
+              Copy invite link
+            </button>
+          </div>
+          <label className="visually-hidden" htmlFor={`${id}-invite`}>
+            Your invite link
+          </label>
+          <input id={`${id}-invite`} className="input" value={invite} readOnly onFocus={(e) => e.currentTarget.select()} />
+        </>
+      )}
+      <p className="field-hint">Share it only with people you know.</p>
+    </Card>
+  );
+}
+
+/* 2 Add a friend: by code or by username */
 
 function AddFriend({
-  profile,
   offline,
-  loading,
   prefill,
   announce,
 }: {
-  profile: MyProfile | null;
   offline: boolean;
-  loading: boolean;
   prefill: { code: string; n: number; fromLink: boolean } | null;
   announce: (message: string) => void;
 }) {
@@ -317,62 +444,27 @@ function AddFriend({
     announce(REQUEST_RESULT[result.value]);
   }
 
-  const friendCode = profile?.friendCode ?? null;
-  const invite = friendCode ? friendInviteLink(friendCode) : null;
-
   return (
-    <Section title="Add a friend">
-      <div className="field">
-        <p className="field-label" id={`${id}-code-label`}>
-          Your friend code
-        </p>
-        {friendCode ? (
-          <span className="friends-code" aria-label={`Friend code: ${[...friendCode].join(' ')}`}>
-            {friendCode}
-          </span>
-        ) : loading ? (
-          <span className="skeleton friends-code-skeleton" aria-hidden="true" />
-        ) : (
-          <p className="muted">Your code shows here once you’re online.</p>
-        )}
-        {friendCode && invite && (
-          <>
-            <div className="btn-row">
-              <button type="button" className="btn btn-sm" onClick={() => void copyText(friendCode)}>
-                <Copy size={16} aria-hidden="true" />
-                Copy code
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => void copyText(invite)}>
-                <Link2 size={16} aria-hidden="true" />
-                Copy invite link
-              </button>
-            </div>
-            <label className="visually-hidden" htmlFor={`${id}-invite`}>
-              Your invite link
-            </label>
-            <input id={`${id}-invite`} className="input" value={invite} readOnly onFocus={(e) => e.currentTarget.select()} />
-          </>
-        )}
-        <p className="field-hint">Share it only with people you know.</p>
-      </div>
-
+    <Card title="Add a friend" tone="peach" step={2}>
+      <p>They’ll get your request. Once accepted, you’ll see each other’s stats.</p>
       <form className="field" onSubmit={send} noValidate>
         <label className="field-label" htmlFor={`${id}-add`}>
-          Friend code
+          If you have their code
         </label>
         {fromLink && <p className="muted">Someone shared their friend code with you. Send a request?</p>}
         <div className="friends-inline">
           <input
             ref={input}
             id={`${id}-add`}
-            className="input"
+            className="input friends-code-input"
             value={code}
             maxLength={40}
+            placeholder="8-CHARACTER CODE"
             autoCapitalize="characters"
             autoComplete="off"
             spellCheck={false}
             aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${id}-add-error` : undefined}
+            aria-describedby={`${id}-add-hint${error ? ` ${id}-add-error` : ''}`}
             onChange={(e) => {
               setCode(e.target.value);
               if (error) setError(null);
@@ -383,17 +475,24 @@ function AddFriend({
             {sending ? 'Sending...' : 'Send request'}
           </button>
         </div>
+        <p className="field-hint" id={`${id}-add-hint`}>
+          Codes are 8 characters, like the one above.
+        </p>
         {error && (
           <p className="field-error" id={`${id}-add-error`} role="alert">
             {error}
           </p>
         )}
       </form>
-
+      <p className="friends-or">
+        <span>or</span>
+      </p>
       <UsernameSearch offline={offline} announce={announce} />
-    </Section>
+    </Card>
   );
 }
+
+/* Find by username */
 
 function UsernameSearch({ offline, announce }: { offline: boolean; announce: (message: string) => void }) {
   const id = useId();
@@ -453,56 +552,56 @@ function UsernameSearch({ offline, announce }: { offline: boolean; announce: (me
 
   return (
     <div className="field">
-      <h3 className="field-label" id={`${id}-search-label`}>
-        Find by username
-      </h3>
-      <div className="search-field friends-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          id={`${id}-search`}
-          className="input"
-          type="search"
-          value={query}
-          maxLength={20}
-          autoComplete="off"
-          spellCheck={false}
-          aria-label="Search usernames"
-          aria-describedby={`${id}-search-hint`}
-          disabled={offline}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-      <p className="field-hint" id={`${id}-search-hint`}>
-        {short ? 'Type at least 3 letters.' : results && results.length === 0 ? 'No one found. People only show up here if they turn on search.' : ' '}
-      </p>
-      {error && (
-        <p className="field-error" role="alert">
-          {error}
+        <label className="field-label" htmlFor={`${id}-search`}>
+          If you know their username
+        </label>
+        <div className="search-field friends-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            id={`${id}-search`}
+            className="input"
+            type="search"
+            value={query}
+            maxLength={20}
+            placeholder="Search a username"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={`${id}-search-hint`}
+            disabled={offline}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <p className="field-hint" id={`${id}-search-hint`}>
+          {short ? 'Type at least 3 letters. Only people who allow it can be found.' : results && results.length === 0 ? 'No one found. People only show up here if they turn on search.' : ' '}
         </p>
-      )}
-      {results && results.length > 0 && (
-        <ul className="friend-list" role="list" aria-label="Search results">
-          {results.map((r) => (
-            <FriendRow
-              key={r.username}
-              name={r.displayName}
-              username={r.username}
-              actions={
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={offline || adding !== null || sent.has(r.username)}
-                  aria-label={`Add ${r.displayName}`}
-                  onClick={() => void add(r.username, r.displayName)}
-                >
-                  <UserPlus size={16} aria-hidden="true" />
-                  {sent.has(r.username) ? 'Sent' : 'Add'}
-                </button>
-              }
-            />
-          ))}
-        </ul>
-      )}
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        {results && results.length > 0 && (
+          <ul className="friend-list" role="list" aria-label="Search results">
+            {results.map((r) => (
+              <FriendRow
+                key={r.username}
+                name={r.displayName}
+                username={r.username}
+                actions={
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={offline || adding !== null || sent.has(r.username)}
+                    aria-label={`Add ${r.displayName}`}
+                    onClick={() => void add(r.username, r.displayName)}
+                  >
+                    <UserPlus size={16} aria-hidden="true" />
+                    {sent.has(r.username) ? 'Sent' : 'Add'}
+                  </button>
+                }
+              />
+            ))}
+          </ul>
+        )}
     </div>
   );
 }
@@ -529,6 +628,8 @@ function blockConfirm(friend: Friend, announce: (message: string) => void): Conf
   };
 }
 
+const avatar = (f: Friend) => <Capybara accessory={f.accessory} size={48} />;
+
 function Requests({ friends, offline, announce, setConfirm, setReport }: RowProps & { friends: Friend[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const incoming = friends.filter((f) => f.status === 'pending' && f.direction === 'incoming');
@@ -552,13 +653,14 @@ function Requests({ friends, offline, announce, setConfirm, setReport }: RowProp
 
   const disabled = (f: Friend) => offline || busy === f.friendshipId;
   return (
-    <Section title="Requests" aside={incoming.length + outgoing.length}>
+    <Card title={`Requests · ${incoming.length + outgoing.length}`} tone="paper">
       <ul className="friend-list" role="list">
         {incoming.map((f) => (
           <FriendRow
             key={f.friendshipId}
             name={f.displayName}
             username={f.username}
+            avatar={avatar(f)}
             actions={
               <>
                 <button type="button" className="btn btn-primary btn-sm" disabled={disabled(f)} onClick={() => void respond(f, true)}>
@@ -587,6 +689,7 @@ function Requests({ friends, offline, announce, setConfirm, setReport }: RowProp
             key={f.friendshipId}
             name={f.displayName}
             username={f.username}
+            avatar={avatar(f)}
             tags={<span className="tag">Waiting</span>}
             actions={
               <button type="button" className="btn btn-quiet btn-sm" disabled={disabled(f)} onClick={() => setConfirm(blockConfirm(f, announce))}>
@@ -596,26 +699,15 @@ function Requests({ friends, offline, announce, setConfirm, setReport }: RowProp
           />
         ))}
       </ul>
-    </Section>
+    </Card>
   );
 }
 
-/* Friends */
-
-function ownStats(profile: MyProfile, stats: MyStats): Stats {
-  return {
-    currentStreak: profile.showStreak ? stats.currentStreak : null,
-    level: profile.showLevel ? stats.level : null,
-    totalExp: profile.showLevel ? stats.totalExp : null,
-    accuracy30d: profile.showAccuracy ? stats.accuracy30d : null,
-    cards7d: profile.showWeeklyCards ? stats.cards7d : null,
-  };
-}
+/* Your friends */
 
 function FriendsList({
   friends,
-  profile,
-  stats,
+  invite,
   offline,
   loading,
   status,
@@ -626,15 +718,13 @@ function FriendsList({
   setReport,
 }: RowProps & {
   friends: Friend[];
-  profile: MyProfile | null;
-  stats: MyStats | null;
+  invite: string | null;
   loading: boolean;
   status: string;
   fromCache: boolean;
   savedAt: number | null;
 }) {
   const accepted = friends.filter((f) => f.status === 'accepted');
-  const mine = profile && stats ? ownStats(profile, stats) : null;
 
   let staleness: string | null = null;
   if (offline) {
@@ -644,22 +734,16 @@ function FriendsList({
   else if (fromCache && status === 'ready' && savedAt !== null) staleness = `You’re offline. Showing your friends as of ${formatSavedAt(savedAt, Date.now())}.`;
 
   return (
-    <Section
-      title="Friends"
-      aside={savedAt !== null ? accepted.length : undefined}
+    <Card
+      title={savedAt !== null ? `Your friends · ${accepted.length}` : 'Your friends'}
+      tone="tan"
       head={
-        <button type="button" className="icon-btn" aria-label="Refresh" disabled={offline || status === 'loading'} onClick={() => void refreshSocial()}>
+        <button type="button" className="icon-btn friends-round-btn" aria-label="Refresh" disabled={offline || status === 'loading'} onClick={() => void refreshSocial()}>
           <RefreshCw size={16} aria-hidden="true" />
         </button>
       }
     >
       {staleness && <p className="muted">{staleness}</p>}
-      {mine && (
-        <div className="friends-own">
-          <span className="muted">What friends can see:</span>
-          {hasStats(mine) ? <StatTags stats={mine} /> : <span className="muted">nothing, your stats are private.</span>}
-        </div>
-      )}
       {loading ? (
         <ul className="friend-list" role="list" aria-busy="true" aria-label="Loading your friends">
           {[0, 1, 2].map((i) => (
@@ -670,10 +754,21 @@ function FriendsList({
         </ul>
       ) : accepted.length === 0 ? (
         savedAt !== null && (
-          <div className="empty">
-            <Users className="empty-mark" size={28} strokeWidth={1.5} aria-hidden="true" />
-            <p>No friends yet.</p>
-            <p>Share your friend code to add someone.</p>
+          <div className="friends-empty">
+            <span className="friends-empty-capy" aria-hidden="true">
+              <Capybara accessory="tophat" size={96} />
+            </span>
+            <Users className="friends-empty-mark serious-only" size={28} strokeWidth={1.5} aria-hidden="true" />
+            <div className="friends-empty-body">
+              <p className="friends-empty-title">You haven’t added anyone yet</p>
+              <p>Friends you add will appear here with the stats they choose to share.</p>
+              <div className="btn-row">
+                <button type="button" className="btn btn-primary" disabled={!invite} onClick={() => invite && copyAndTick(invite)}>
+                  <Link2 size={16} aria-hidden="true" />
+                  Copy invite link
+                </button>
+              </div>
+            </div>
           </div>
         )
       ) : (
@@ -684,6 +779,7 @@ function FriendsList({
               name={f.displayName}
               username={f.username}
               stats={f}
+              avatar={avatar(f)}
               actions={
                 <>
                   <button
@@ -722,7 +818,7 @@ function FriendsList({
           ))}
         </ul>
       )}
-    </Section>
+    </Card>
   );
 }
 
@@ -733,27 +829,39 @@ function Circles({
   loaded,
   failed,
   offline,
+  guest = false,
   joinToken,
   clearJoin,
   announce,
 }: {
-  circles: { id: string; name: string }[];
+  circles: CircleSummary[];
   loaded: boolean;
   failed: boolean;
   offline: boolean;
+  guest?: boolean;
   joinToken: string | null;
   clearJoin: () => void;
   announce: (message: string) => void;
 }) {
   const id = useId();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [form, setForm] = useState<'new' | 'join' | null>(null);
   const [name, setName] = useState('');
+  const [style, setStyle] = useState<CircleStyle>({ color: 'rust', mascot: 'flower' });
   const [nameError, setNameError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [paste, setPaste] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const none = loaded && circles.length === 0;
+  const current = circles.find((c) => c.id === selected) ?? circles[0] ?? null;
+  const actionsOff = guest || offline;
+  // With no circles, Create and Join are always open; otherwise behind the buttons.
+  const showNew = none || form === 'new';
+  const showJoin = none || form === 'join';
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -764,14 +872,15 @@ function Circles({
     }
     setCreating(true);
     setNameError(null);
-    const result = await createCircle(checked.value);
+    const result = await createCircle(checked.value, style);
     setCreating(false);
     if (!result.ok) {
       setNameError(result.message);
       return;
     }
     setName('');
-    setOpenId(result.value);
+    setForm(null);
+    setSelected(result.value);
     announce(`Made ${checked.value}. Its invite link is ready to share.`);
   }
 
@@ -784,10 +893,13 @@ function Circles({
       return;
     }
     if (fromNotice) clearJoin();
-    else setPaste('');
+    else {
+      setPaste('');
+      setForm(null);
+    }
     setInviteError(null);
     setJoinError(null);
-    setOpenId(result.id);
+    setSelected(result.id);
     const message = result.value ? `You joined ${result.value.name}.` : 'You joined the circle.';
     showToast(message);
     announce(message);
@@ -803,8 +915,17 @@ function Circles({
     void join(token, false);
   }
 
+  function onTabKey(event: KeyboardEvent, index: number) {
+    const last = circles.length - 1;
+    const next = event.key === 'ArrowRight' ? (index === last ? 0 : index + 1) : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1) : event.key === 'Home' ? 0 : event.key === 'End' ? last : null;
+    if (next === null) return;
+    event.preventDefault();
+    setSelected(circles[next].id);
+    tabs.current[next]?.focus();
+  }
+
   return (
-    <Section title="Circles" aside={loaded && !offline ? circles.length : undefined}>
+    <Card title={loaded && !offline ? `Circles · ${circles.length}` : 'Circles'} tone="navy" step={3} className="friends-circles">
       {joinToken && (
         <div className="notice">
           <Users size={18} aria-hidden="true" />
@@ -835,85 +956,189 @@ function Circles({
       )}
 
       {offline ? (
-        <p className="muted">Back online to see your circles.</p>
+        <p>Back online to see your circles.</p>
       ) : !loaded && failed ? (
-        <p className="muted">Couldn’t load your circles. Try again in a moment.</p>
+        <p>Couldn’t load your circles. Try again in a moment.</p>
       ) : !loaded ? (
-        <ul className="circle-list" role="list" aria-busy="true" aria-label="Loading your circles">
-          <li aria-hidden="true">
-            <span className="skeleton friends-skeleton" />
-          </li>
-        </ul>
-      ) : circles.length === 0 ? (
-        <p className="muted">Make a circle for your class or study group, then share its invite link.</p>
+        <span className="skeleton friends-skeleton" aria-hidden="true" />
       ) : (
-        <ul className="circle-list" role="list">
-          {circles.map((c) => (
-            <CircleCard key={c.id} circle={c} offline={offline} startOpen={c.id === openId} announce={announce} />
-          ))}
-        </ul>
+        current && (
+          <>
+            <div className="circle-tabs" role="tablist" aria-label="Your circles">
+              {circles.map((c, i) => (
+                <button
+                  key={c.id}
+                  ref={(el) => {
+                    tabs.current[i] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`${id}-tab-${i}`}
+                  className="circle-tab"
+                  aria-selected={c.id === current.id}
+                  aria-controls={`${id}-panel`}
+                  tabIndex={c.id === current.id ? 0 : -1}
+                  onClick={() => setSelected(c.id)}
+                  onKeyDown={(e) => onTabKey(e, i)}
+                >
+                  <span className={`circle-tab-dot is-${circleColor(c)}`} aria-hidden="true" />
+                  <span className="circle-tab-capy" aria-hidden="true">
+                    <Mascot look={c.mascot} size={24} />
+                  </span>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+            <div className="fc-card is-paper circle-panel-card" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${circles.findIndex((c) => c.id === current.id)}`}>
+              <CirclePanel key={current.id} circleId={current.id} name={current.name} offline={offline} announce={announce} />
+            </div>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                aria-expanded={form === 'new'}
+                aria-controls={`${id}-new`}
+                onClick={() => setForm((f) => (f === 'new' ? null : 'new'))}
+              >
+                <Plus size={16} aria-hidden="true" />
+                New circle
+              </button>
+              <button type="button" className="btn" aria-expanded={form === 'join'} aria-controls={`${id}-join-card`} onClick={() => setForm((f) => (f === 'join' ? null : 'join'))}>
+                Join with a link
+              </button>
+            </div>
+          </>
+        )
       )}
 
-      <div className="friends-forms">
-        <form className="field" onSubmit={create} noValidate>
-          <label className="field-label" htmlFor={`${id}-name`}>
-            Circle name
-          </label>
-          <div className="friends-inline">
-            <input
-              id={`${id}-name`}
-              className="input"
-              value={name}
-              maxLength={40}
-              autoComplete="off"
-              aria-invalid={nameError ? true : undefined}
-              aria-describedby={nameError ? `${id}-name-error` : undefined}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (nameError) setNameError(null);
-              }}
-            />
-            <button type="submit" className="btn" disabled={offline || creating}>
-              {creating ? 'Creating...' : 'Create circle'}
-            </button>
-          </div>
-          {nameError && (
-            <p className="field-error" id={`${id}-name-error`} role="alert">
-              {nameError}
-            </p>
+      {!offline && (loaded || guest) && (showNew || showJoin) && (
+        <div className={`circle-forms${showNew && showJoin ? '' : ' is-single'}`}>
+          {showNew && (
+            <form className="fc-card is-paper circle-form" id={`${id}-new`} onSubmit={create} noValidate aria-labelledby={`${id}-new-title`}>
+              <h3 id={`${id}-new-title`}>Create a circle</h3>
+              <CircleStyleFields
+                name={name}
+                onName={(v) => {
+                  setName(v);
+                  if (nameError) setNameError(null);
+                }}
+                nameError={nameError}
+                style={style}
+                onStyle={setStyle}
+                disabled={actionsOff}
+              />
+              <div className="circle-form-submit">
+                <button type="submit" className="btn btn-primary" disabled={actionsOff || creating}>
+                  {creating ? 'Creating...' : 'Create circle'}
+                </button>
+                <p className="field-hint">You’ll get an invite link to share with your group.</p>
+              </div>
+            </form>
           )}
-        </form>
+          {showJoin && (
+            <form className="fc-card is-paper circle-form" id={`${id}-join-card`} onSubmit={joinPasted} noValidate aria-labelledby={`${id}-join-title`}>
+              <h3 id={`${id}-join-title`}>Join a circle</h3>
+              <p className="muted">Got an invite link from a friend or teacher? Paste it here.</p>
+              <div className="field">
+                <label className="field-label" htmlFor={`${id}-join`}>
+                  Invite link
+                </label>
+                <input
+                  id={`${id}-join`}
+                  className="input"
+                  value={paste}
+                  placeholder="Paste the link"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={actionsOff}
+                  aria-invalid={joinError ? true : undefined}
+                  aria-describedby={joinError ? `${id}-join-error` : undefined}
+                  onChange={(e) => {
+                    setPaste(e.target.value);
+                    if (joinError) setJoinError(null);
+                  }}
+                />
+                {joinError && (
+                  <p className="field-error" id={`${id}-join-error`} role="alert">
+                    {joinError}
+                  </p>
+                )}
+              </div>
+              <div className="btn-row">
+                <button type="submit" className="btn btn-primary" disabled={actionsOff || joining}>
+                  Join circle
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
 
-        <form className="field" onSubmit={joinPasted} noValidate>
-          <label className="field-label" htmlFor={`${id}-join`}>
-            Join with an invite link
-          </label>
-          <div className="friends-inline">
-            <input
-              id={`${id}-join`}
-              className="input"
-              value={paste}
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={joinError ? true : undefined}
-              aria-describedby={joinError ? `${id}-join-error` : undefined}
-              onChange={(e) => {
-                setPaste(e.target.value);
-                if (joinError) setJoinError(null);
-              }}
-            />
-            <button type="submit" className="btn" disabled={offline || joining}>
-              Join
-            </button>
-          </div>
-          {joinError && (
-            <p className="field-error" id={`${id}-join-error`} role="alert">
-              {joinError}
-            </p>
-          )}
-        </form>
-      </div>
-    </Section>
+/* Share links */
+
+function Shares({
+  shares,
+  loaded,
+  offline,
+  announce,
+  setConfirm,
+}: {
+  shares: DeckShare[];
+  loaded: boolean;
+  offline: boolean;
+  announce: (message: string) => void;
+  setConfirm: (confirm: Confirm) => void;
+}) {
+  if (offline) {
+    return (
+      <Card title="Share links" tone="paper">
+        <p className="muted">Back online to see your share links.</p>
+      </Card>
+    );
+  }
+  if (!loaded || shares.length === 0) return null;
+  return (
+    <Card title={`Share links · ${plural(shares.length, 'link')}`} tone="paper">
+      <ul className="friend-list" role="list">
+        {shares.map((share) => (
+          <li className="friend-row" key={share.id}>
+            <div className="friend-row-main">
+              <p className="friend-row-name">
+                <span className="friend-row-display">{share.title}</span>
+              </p>
+              <p className="muted">Shared {formatShortDate(dayKey(new Date(share.createdAt)))}</p>
+            </div>
+            <div className="btn-row friend-row-actions">
+              <button type="button" className="btn btn-sm" onClick={() => void copyText(shareLink(share.token))} aria-label={`Copy link to ${share.title}`}>
+                <Link2 size={16} aria-hidden="true" />
+                Copy link
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet btn-sm"
+                onClick={() =>
+                  setConfirm({
+                    title: `Stop sharing ${share.title}?`,
+                    body: 'The link stops working. Copies people already made stay with them.',
+                    label: 'Stop sharing',
+                    run: async () => {
+                      const result = await revokeDeckShare(share.id);
+                      if (!result.ok) showToast(result.message, { tone: 'error' });
+                      else announce(`Stopped sharing ${share.title}.`);
+                    },
+                  })
+                }
+              >
+                Stop sharing
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -952,20 +1177,21 @@ function Privacy({ profile, offline, loading }: { profile: MyProfile | null; off
 
   if (!profile) {
     return (
-      <Section title="Privacy">
+      <Card title="Privacy" tone="paper">
         {loading ? <span className="skeleton friends-skeleton" aria-hidden="true" /> : <p className="muted">Your settings show here once you’re online.</p>}
-      </Section>
+      </Card>
     );
   }
 
   return (
-    <Section title="Privacy">
+    <Card title="Privacy" tone="paper">
+      <p className="muted">You decide what friends and circle members can see.</p>
       <fieldset className="friends-fieldset" aria-describedby={`${id}-flags-hint`}>
         <legend className="visually-hidden">What friends can see</legend>
         {FLAGS.map(([key, label]) => (
-          <label className="check" key={key}>
-            <input type="checkbox" checked={profile[key]} disabled={offline} onChange={(e) => void toggle({ [key]: e.target.checked })} />
-            {label}
+          <label className="friends-switch-row" key={key}>
+            <span>{label}</span>
+            <input type="checkbox" role="switch" className="mini-switch" checked={profile[key]} disabled={offline} onChange={(e) => void toggle({ [key]: e.target.checked })} />
           </label>
         ))}
         <p className="field-hint" id={`${id}-flags-hint`}>
@@ -1009,86 +1235,36 @@ function Privacy({ profile, offline, loading }: { profile: MyProfile | null; off
         )}
       </form>
 
-      <div className="field">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={profile.searchable}
-            disabled={offline || !saved}
-            aria-describedby={`${id}-search-hint`}
-            onChange={(e) => void toggle({ searchable: e.target.checked })}
-          />
+      <label className="friends-switch-row is-last">
+        <span>
           Let people find me by username
-        </label>
-        <p className="field-hint" id={`${id}-search-hint`}>
-          Off by default. When it’s on, anyone signed in can find your username and name.
-        </p>
-      </div>
-    </Section>
-  );
-}
+          <span className="field-hint friends-switch-hint" id={`${id}-search-hint`}>
+            Off by default. When it’s on, anyone signed in can find your username and name.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="mini-switch"
+          checked={profile.searchable}
+          disabled={offline || !saved}
+          aria-describedby={`${id}-search-hint`}
+          onChange={(e) => void toggle({ searchable: e.target.checked })}
+        />
+      </label>
 
-/* Share links */
-
-function Shares({
-  shares,
-  loaded,
-  offline,
-  announce,
-  setConfirm,
-}: {
-  shares: DeckShare[];
-  loaded: boolean;
-  offline: boolean;
-  announce: (message: string) => void;
-  setConfirm: (confirm: Confirm) => void;
-}) {
-  if (offline) {
-    return (
-      <Section title="Share links">
-        <p className="muted">Back online to see your share links.</p>
-      </Section>
-    );
-  }
-  if (!loaded || shares.length === 0) return null;
-  return (
-    <Section title="Share links" aside={plural(shares.length, 'link')}>
-      <ul className="friend-list" role="list">
-        {shares.map((share) => (
-          <li className="friend-row" key={share.id}>
-            <div className="friend-row-main">
-              <p className="friend-row-name">
-                <span className="friend-row-display">{share.title}</span>
-              </p>
-              <p className="muted">Shared {formatShortDate(dayKey(new Date(share.createdAt)))}</p>
-            </div>
-            <div className="btn-row friend-row-actions">
-              <button type="button" className="btn btn-sm" onClick={() => void copyText(shareLink(share.token))} aria-label={`Copy link to ${share.title}`}>
-                <Link2 size={16} aria-hidden="true" />
-                Copy link
-              </button>
-              <button
-                type="button"
-                className="btn btn-quiet btn-sm"
-                onClick={() =>
-                  setConfirm({
-                    title: `Stop sharing ${share.title}?`,
-                    body: 'The link stops working. Copies people already made stay with them.',
-                    label: 'Stop sharing',
-                    run: async () => {
-                      const result = await revokeDeckShare(share.id);
-                      if (!result.ok) showToast(result.message, { tone: 'error' });
-                      else announce(`Stopped sharing ${share.title}.`);
-                    },
-                  })
-                }
-              >
-                Stop sharing
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Section>
+      <fieldset className="friends-accessories">
+        <legend className="field-label">Your capybara’s accessory</legend>
+        <div className="friends-accessory-list">
+          {ACCESSORIES.map((a) => (
+            <label key={a} className="friends-accessory">
+              <input type="radio" name={`${id}-accessory`} value={a} checked={profile.accessory === a} disabled={offline} onChange={() => void toggle({ accessory: a })} />
+              <Capybara accessory={a} size={48} />
+              <span>{ACCESSORY_LABEL[a]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </Card>
   );
 }

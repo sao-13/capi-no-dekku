@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { BACKEND, backendConfig, getSupabase } from './backend';
 import { FakeAuthClient, isOffline, SupabaseAuthClient, type AuthClient, type AuthUser, type LinkFailure } from './authClients';
-import { checkDisplayName, getProfile, setDisplayName } from './profile';
+import { checkDisplayName, getProfile, SERVER_DEFAULT_NAME, setDisplayName } from './profile';
 import { configureFakeRemote, FakeServer, getSyncStatus, setSyncAccount, type SyncStatus } from './sync';
 import { showToast } from './toast';
 
@@ -94,7 +94,7 @@ async function loadAccountName() {
   if (!client || isOffline()) return;
   try {
     const name = await client.getDisplayName();
-    if (name) setDisplayName(name);
+    if (name && name !== SERVER_DEFAULT_NAME) setDisplayName(name);
   } catch {
     // Keep the local name.
   }

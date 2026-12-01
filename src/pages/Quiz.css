@@ -233,7 +233,7 @@
 }
 
 .choice input:focus-visible + span {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px dotted var(--focus-ink);
   outline-offset: 2px;
 }
 

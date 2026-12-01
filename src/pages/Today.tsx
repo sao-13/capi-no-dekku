@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { FileDrop } from '../components/FileDrop';
 import { Heatmap } from '../components/Heatmap';
 import { DeckTable } from '../components/DeckTable';
@@ -9,7 +9,6 @@ import { openTimerPanel } from '../components/Pomodoro';
 import { formatLongDate, todayKey } from '../lib/dates';
 import { activityByDay, streakInfo } from '../lib/stats';
 import { createDeck, useData } from '../lib/store';
-import { addSampleDeck } from '../lib/sample';
 import { MESSAGES } from '../content/messages';
 import './Today.css';
 
@@ -81,20 +80,11 @@ export function Today() {
           <h2 id="decks-heading" className="home-title">
             Review your decks
           </h2>
-          {data.decks.length ? (
-            <DeckTable />
-          ) : (
-            <div className="home-empty">
-              <p className="muted">No decks yet. Make one above, or drop in your notes.</p>
-              <button type="button" className="btn btn-sm" onClick={() => navigate(`/decks/${addSampleDeck().id}`)}>
-                <BookOpen size={14} aria-hidden="true" />
-                Try a sample deck
-              </button>
-            </div>
-          )}
+          {!data.decks.length && <p className="muted home-empty">No decks yet. Make one above, drop in your notes, or start with the tutorial.</p>}
+          <DeckTable />
         </section>
 
-        <button type="button" className="tomato doodle" onClick={openTimerPanel} aria-label="Open the focus timer">
+        <button type="button" className="tomato" onClick={(e) => openTimerPanel(e.currentTarget.querySelector('.tomato-art'))} aria-label="Open the focus timer">
           <span className="tomato-art">
             <Tomato size={148} />
             <span className="tomato-glass">

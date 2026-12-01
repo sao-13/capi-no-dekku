@@ -14,6 +14,16 @@
   border-bottom: 1px solid var(--border);
 }
 
+.friend-row-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--s6);
+  height: var(--s6);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
 .friend-row-main {
   display: grid;
   gap: var(--s1);

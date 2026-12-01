@@ -189,6 +189,16 @@ export async function hydrate(): Promise<void> {
   };
   listenToOtherTabs(repo.kind);
   emit();
+  // Once there is something to lose, ask the browser not to evict it under storage pressure.
+  if (opened.data.decks.length > 0) void keepStorage();
+}
+
+async function keepStorage() {
+  try {
+    if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch {
+    // Best effort only.
+  }
 }
 
 export const getSnapshot = (): Snapshot => snapshot;

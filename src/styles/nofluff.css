@@ -51,10 +51,31 @@
   box-shadow: none;
 }
 
-/* The sync indicator's icon stays still while syncing. */
-:root[data-fluff='off'] .sync-status.is-syncing svg,
-:root[data-fluff='off'] .sync-status-compact.is-syncing svg {
-  animation: none;
+/* Friends: no capybaras, mascots or accessories (names stay in the leaderboard and on the preview tile). */
+:root[data-fluff='off'] .capybara,
+:root[data-fluff='off'] .friends-hero-capy,
+:root[data-fluff='off'] .friends-empty-capy,
+:root[data-fluff='off'] .friend-row-avatar,
+:root[data-fluff='off'] .board-capy,
+:root[data-fluff='off'] .circle-scene,
+:root[data-fluff='off'] .circle-tab-capy,
+:root[data-fluff='off'] .circle-panel-mascot,
+:root[data-fluff='off'] .circle-preview-capy,
+:root[data-fluff='off'] .friends-accessories {
+  display: none !important;
+}
+
+:root[data-fluff='off'] .circle-preview {
+  min-height: 0;
+}
+
+:root[data-fluff='off'] .board-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+:root[data-fluff='off'] .friends-hero {
+  min-height: 0;
+  padding-bottom: var(--s3);
 }
 
 /* Things only shown to serious users */
@@ -66,6 +87,6 @@
   display: revert;
 }
 
-:root[data-fluff='off'] .home-row {
-  grid-template-columns: minmax(0, 1fr);
+:root[data-fluff='off'] .tomato:hover .tomato-art {
+  transform: none;
 }

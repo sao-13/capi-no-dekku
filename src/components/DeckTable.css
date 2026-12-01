@@ -71,6 +71,15 @@
   text-decoration: underline;
 }
 
+.deck-table-tutorial {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 .count-new {
   color: var(--count-new);
 }

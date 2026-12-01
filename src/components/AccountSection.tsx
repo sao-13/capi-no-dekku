@@ -1,8 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { saveDisplayName, sendSignInLink, signOut, statusText, useAccount, type SignInResult } from '../lib/auth';
 import { getHeldItems, syncNow, useSyncStatus, type HeldItem, type HeldReason } from '../lib/sync';
-import { DEFAULT_NAME, useProfile } from '../lib/profile';
+import { DEFAULT_NAME, SERVER_DEFAULT_NAME, shownName, useProfile } from '../lib/profile';
 import { formatAgo, plural } from '../lib/dates';
 import { showToast } from '../lib/toast';
 import './AccountSection.css';
@@ -48,15 +48,17 @@ function useOnline() {
   return online;
 }
 
-function NameField({ hint }: { hint?: string }) {
+function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
   const profile = useProfile();
-  const [value, setValue] = useState(profile.displayName);
+  // The server's default is no name, so the box starts empty and shows DEFAULT_NAME as its placeholder.
+  const saved = profile.displayName === SERVER_DEFAULT_NAME ? '' : profile.displayName;
+  const [value, setValue] = useState(saved);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const id = useId();
 
   // The account's own name arrives after sign-in.
-  useEffect(() => setValue(profile.displayName), [profile.displayName]);
+  useEffect(() => setValue(saved), [saved]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -66,6 +68,7 @@ function NameField({ hint }: { hint?: string }) {
     if (result.ok) {
       setError(null);
       showToast('Name saved.');
+      onDone();
     } else {
       setError(result.message);
     }
@@ -73,7 +76,14 @@ function NameField({ hint }: { hint?: string }) {
 
   const describedBy = [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined;
   return (
-    <form className="field account-form" onSubmit={save} noValidate>
+    <form
+      className="field account-form"
+      onSubmit={save}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) onDone();
+      }}
+      noValidate
+    >
       <label className="field-label" htmlFor={`${id}-name`}>
         Your name
       </label>
@@ -85,12 +95,16 @@ function NameField({ hint }: { hint?: string }) {
           placeholder={DEFAULT_NAME}
           maxLength={80}
           autoComplete="nickname"
+          autoFocus
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           onChange={(e) => setValue(e.target.value)}
         />
         <button type="submit" className="btn" disabled={saving}>
           {saving ? 'Saving...' : 'Save name'}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onDone}>
+          Cancel
         </button>
       </div>
       {hint && (
@@ -176,9 +190,9 @@ function SignInForm() {
   );
 }
 
+/** The status line under the account name, plus anything waiting or held back. */
 function SyncDetails() {
   const status = useSyncStatus();
-  const online = useOnline();
   const [held, setHeld] = useState<HeldItem[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -196,89 +210,92 @@ function SyncDetails() {
     };
   }, [status.held]);
 
-  const text = statusText(status);
+  const parts = [statusText(status), status.lastSyncedAt !== null ? `last synced ${syncedAgo(status.lastSyncedAt, Math.max(now, status.lastSyncedAt))}` : null].filter(Boolean);
   return (
-    <div className="account-sync">
-      {text && <p>{text}</p>}
-      {status.lastSyncedAt !== null && <p className="muted">Last synced {syncedAgo(status.lastSyncedAt, Math.max(now, status.lastSyncedAt))}</p>}
-      {status.pending > 0 && <p className="muted">{plural(status.pending, 'change')} waiting</p>}
+    <>
+      {parts.length > 0 && <p className="account-line">{parts.join(' · ')}</p>}
+      {status.pending > 0 && <p className="account-line">{plural(status.pending, 'change')} waiting</p>}
       {status.held > 0 && (
-        <div>
+        <div className="account-line">
           <p>{plural(status.held, 'item')} can't sync</p>
           <ul className="account-held">
             {held.map((item) => (
-              <li key={`${item.table}:${item.recordId}`} className="muted">
+              <li key={`${item.table}:${item.recordId}`}>
                 {item.label || 'Untitled'}: {HELD_REASONS[item.reason]}
               </li>
             ))}
           </ul>
         </div>
       )}
-      <div className="btn-row">
-        <button type="button" className="btn btn-sm" onClick={syncNow} disabled={status.state === 'syncing' || !online}>
-          Sync now
-        </button>
-      </div>
-    </div>
+    </>
   );
 }
 
-function SignOutButton() {
-  return (
-    <div className="field">
-      <div className="btn-row">
-        <button type="button" className="btn btn-quiet" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      </div>
-      <p className="field-hint">Signing out keeps your decks in this browser.</p>
-    </div>
-  );
-}
-
-/** Top of Customizations: guest name, sign-in, and sync details once signed in. */
+/** Top of Customizations: who you are, sync state, and sign-in or sign-out. */
 export function AccountSection() {
   const account = useAccount();
   const status = useSyncStatus();
+  const profile = useProfile();
+  const online = useOnline();
+  const [editing, setEditing] = useState(false);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const name = shownName(profile);
+  const initial = (Array.from(name)[0] ?? '').toUpperCase();
+  const blocked = account.status === 'signed-in' && status.state === 'blocked';
+
+  function stopEditing() {
+    setEditing(false);
+    requestAnimationFrame(() => editRef.current?.focus());
+  }
 
   return (
-    <section className="section account" id="account" aria-labelledby="account-heading">
-      <div className="section-head">
-        <h2 id="account-heading">Account</h2>
+    <section className="cz-card account" id="account" aria-labelledby="account-heading">
+      <h2 id="account-heading" className="visually-hidden">
+        Account
+      </h2>
+      <div className="account-id">
+        <span className="account-avatar" aria-hidden="true">
+          {initial}
+        </span>
+        <div className="account-who">
+          <p className="account-name">{name}</p>
+          {account.status === 'signed-in' && <p className="account-line">{account.email}</p>}
+          {account.status === 'signed-in' && !blocked && <SyncDetails />}
+          {account.status === 'guest' && <p className="account-line">Guest · your decks stay in this browser</p>}
+          {account.status === 'unavailable' && <p className="account-line">Accounts aren't switched on in this version, so everything stays in this browser.</p>}
+        </div>
       </div>
 
-      {account.status === 'unavailable' && (
-        <>
-          <p className="muted">Accounts aren't switched on in this version, so everything stays in this browser.</p>
-          <NameField />
-        </>
+      {blocked && (
+        <div className="notice is-error" role="alert">
+          <CircleAlert size={18} aria-hidden="true" />
+          <p>This browser's decks are linked to a different account. Sign out, then sign in with that account to keep syncing.</p>
+        </div>
       )}
 
-      {account.status === 'guest' && (
-        <>
-          <p>You're studying as a guest. Your decks stay in this browser.</p>
-          <NameField hint="Only shown to friends once you sign in." />
-          <SignInForm />
-        </>
-      )}
-
-      {account.status === 'signed-in' && (
-        <>
-          <p>Signed in as {account.email}.</p>
-          {status.state === 'blocked' ? (
-            <div className="notice is-error" role="alert">
-              <CircleAlert size={18} aria-hidden="true" />
-              <p>This browser's decks are linked to a different account. Sign out, then sign in with that account to keep syncing.</p>
-            </div>
-          ) : (
-            <>
-              <NameField />
-              <SyncDetails />
-            </>
+      {editing ? (
+        <NameField hint={account.status === 'guest' ? 'Only shown to friends once you sign in.' : undefined} onDone={stopEditing} />
+      ) : (
+        <div className="btn-row">
+          {!blocked && (
+            <button ref={editRef} type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
+              Edit name
+            </button>
           )}
-          <SignOutButton />
-        </>
+          {account.status === 'signed-in' && !blocked && (
+            <button type="button" className="btn btn-sm" onClick={syncNow} disabled={status.state === 'syncing' || !online}>
+              Sync now
+            </button>
+          )}
+          {account.status === 'signed-in' && (
+            <button type="button" className="btn btn-sm" onClick={() => void signOut()} title="Your decks stay in this browser">
+              Sign out
+            </button>
+          )}
+        </div>
       )}
+
+      {account.status === 'guest' && <SignInForm />}
     </section>
   );
 }

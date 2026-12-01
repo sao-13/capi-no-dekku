@@ -56,7 +56,14 @@ describe('RPC names and parameters', () => {
     ['blockFriend', (api) => api.blockFriend(ID), 'block_friend', { p_friendship_id: ID }],
     ['searchProfiles', (api) => api.searchProfiles('bea'), 'search_profiles', { p_query: 'bea' }],
     ['createCircle', (api) => api.createCircle('Group'), 'create_circle', { p_name: 'Group' }],
+    ['createCircle styled', (api) => api.createCircle('Group', { color: 'navy', mascot: 'sleepy' }), 'create_circle', { p_name: 'Group', p_color: 'navy', p_mascot: 'sleepy' }],
+    ['updateCircle', (api) => api.updateCircle(ID, 'Group', { color: 'tan', mascot: 'heart' }), 'update_circle', { p_circle_id: ID, p_name: 'Group', p_color: 'tan', p_mascot: 'heart' }],
     ['getCircle', (api) => api.getCircle(ID), 'get_circle', { p_circle_id: ID }],
+    ['getCircleBoard', (api) => api.getCircleBoard(ID, '2026-11-23'), 'get_circle_board', { p_circle_id: ID, p_today: '2026-11-23' }],
+    ['listCircleDecks', (api) => api.listCircleDecks(ID), 'list_circle_decks', { p_circle_id: ID }],
+    ['shareDeckToCircle', (api) => api.shareDeckToCircle(ID, 'd1'), 'share_deck_to_circle', { p_circle_id: ID, p_deck_id: 'd1' }],
+    ['unshareCircleDeck', (api) => api.unshareCircleDeck(ID), 'unshare_circle_deck', { p_circle_deck_id: ID }],
+    ['getCircleDeck', (api) => api.getCircleDeck(ID), 'get_circle_deck', { p_circle_deck_id: ID }],
     ['rotateCircleInvite', (api) => api.rotateCircleInvite(ID), 'rotate_circle_invite', { p_circle_id: ID }],
     ['joinCircle', (api) => api.joinCircle(TOKEN), 'join_circle', { p_token: TOKEN }],
     ['leaveCircle', (api) => api.leaveCircle(ID), 'leave_circle', { p_circle_id: ID }],
@@ -109,6 +116,7 @@ describe('table reads and writes', () => {
           show_level: false,
           show_accuracy: true,
           show_weekly_cards: false,
+          accessory: 'tophat',
         },
         error: null,
       },
@@ -123,12 +131,13 @@ describe('table reads and writes', () => {
       showLevel: false,
       showAccuracy: true,
       showWeeklyCards: false,
+      accessory: 'tophat',
     });
     expect(calls).toEqual([
       {
         from: 'profiles',
         chain: [
-          ['select', ['display_name, username, searchable, friend_code, show_streak, show_level, show_accuracy, show_weekly_cards']],
+          ['select', ['display_name, username, searchable, friend_code, show_streak, show_level, show_accuracy, show_weekly_cards, accessory']],
           ['eq', ['id', ME]],
           ['single', []],
         ],
@@ -138,22 +147,25 @@ describe('table reads and writes', () => {
 
   it('updates only granted columns, in snake_case', async () => {
     const { client, calls } = stubClient();
-    await new SupabaseSocial(client, ME).updateMyProfile({ username: null, searchable: false, showWeeklyCards: true });
+    await new SupabaseSocial(client, ME).updateMyProfile({ username: null, searchable: false, showWeeklyCards: true, accessory: 'bow' });
     expect(calls).toEqual([
-      { from: 'profiles', chain: [['update', [{ username: null, searchable: false, show_weekly_cards: true }]], ['eq', ['id', ME]]] },
+      { from: 'profiles', chain: [['update', [{ username: null, searchable: false, show_weekly_cards: true, accessory: 'bow' }]], ['eq', ['id', ME]]] },
     ]);
   });
 
   it('lists circles and active shares with named columns', async () => {
     const { client, calls } = stubClient({
-      circles: { data: [{ id: ID, name: 'Group' }], error: null },
+      circles: { data: [{ id: ID, name: 'Group', color: 'peach', mascot: 'heart' }, { id: 'x', name: 'Old', color: null, mascot: 'plain' }], error: null },
       deck_shares: { data: [{ id: ID, deck_id: ID, title: 'Bio', token: TOKEN, created_at: '2026-11-19T10:00:00+00:00', revoked_at: null }], error: null },
     });
     const api = new SupabaseSocial(client, ME);
-    expect(await api.listCircles()).toEqual([{ id: ID, name: 'Group' }]);
+    expect(await api.listCircles()).toEqual([
+      { id: ID, name: 'Group', color: 'peach', mascot: 'heart' },
+      { id: 'x', name: 'Old', color: null, mascot: 'plain' },
+    ]);
     expect(await api.listMyShares()).toEqual([{ id: ID, deckId: ID, title: 'Bio', token: TOKEN, createdAt: '2026-11-19T10:00:00+00:00', revokedAt: null }]);
     expect(calls).toEqual([
-      { from: 'circles', chain: [['select', ['id, name']], ['order', ['name']]] },
+      { from: 'circles', chain: [['select', ['id, name, color, mascot']], ['order', ['name']]] },
       {
         from: 'deck_shares',
         chain: [
@@ -171,7 +183,7 @@ describe('mapping', () => {
     const { client } = stubClient({
       list_friends: {
         data: [
-          { friendship_id: ID, status: 'accepted', direction: null, display_name: 'Bea', username: 'bea', current_streak: 3, level: 2, total_exp: '150', accuracy_30d: '0.825', cards_7d: null },
+          { friendship_id: ID, status: 'accepted', direction: null, display_name: 'Bea', username: 'bea', accessory: 'crown', current_streak: 3, level: 2, total_exp: '150', accuracy_30d: '0.825', cards_7d: null },
           { friendship_id: 'x', status: 'pending', direction: 'incoming', display_name: 'Cy', username: null, current_streak: null, level: null, total_exp: null, accuracy_30d: null, cards_7d: null },
         ],
         error: null,
@@ -180,8 +192,8 @@ describe('mapping', () => {
     });
     const api = new SupabaseSocial(client, ME);
     expect(await api.listFriends()).toEqual([
-      { friendshipId: ID, status: 'accepted', direction: null, displayName: 'Bea', username: 'bea', currentStreak: 3, level: 2, totalExp: 150, accuracy30d: 0.825, cards7d: null },
-      { friendshipId: 'x', status: 'pending', direction: 'incoming', displayName: 'Cy', username: null, currentStreak: null, level: null, totalExp: null, accuracy30d: null, cards7d: null },
+      { friendshipId: ID, status: 'accepted', direction: null, displayName: 'Bea', username: 'bea', accessory: 'crown', currentStreak: 3, level: 2, totalExp: 150, accuracy30d: 0.825, cards7d: null },
+      { friendshipId: 'x', status: 'pending', direction: 'incoming', displayName: 'Cy', username: null, accessory: 'none', currentStreak: null, level: null, totalExp: null, accuracy30d: null, cards7d: null },
     ]);
     expect(await api.getMyStats()).toEqual({ currentStreak: 1, longestStreak: 4, totalExp: 9000, level: 13, accuracy30d: null, cards7d: 12 });
   });
@@ -192,9 +204,11 @@ describe('mapping', () => {
         data: {
           id: ID,
           name: 'Group',
+          color: 'navy',
+          mascot: 'sleepy',
           is_owner: true,
           invite_token: TOKEN,
-          members: [{ member_id: 'm1', display_name: 'Ana', username: null, role: 'owner', is_me: true, current_streak: null, level: 1, total_exp: '0', accuracy_30d: '1.000', cards_7d: null }],
+          members: [{ member_id: 'm1', display_name: 'Ana', username: null, accessory: 'cape', role: 'owner', is_me: true, current_streak: null, level: 1, total_exp: '0', accuracy_30d: '1.000', cards_7d: null }],
         },
         error: null,
       },
@@ -202,10 +216,24 @@ describe('mapping', () => {
     expect(await new SupabaseSocial(client, ME).getCircle(ID)).toEqual({
       id: ID,
       name: 'Group',
+      color: 'navy',
+      mascot: 'sleepy',
       isOwner: true,
       inviteToken: TOKEN,
-      members: [{ memberId: 'm1', displayName: 'Ana', username: null, role: 'owner', isMe: true, currentStreak: null, level: 1, totalExp: 0, accuracy30d: 1, cards7d: null }],
+      members: [{ memberId: 'm1', displayName: 'Ana', username: null, accessory: 'none', role: 'owner', isMe: true, currentStreak: null, level: 1, totalExp: 0, accuracy30d: 1, cards7d: null }],
     });
+  });
+
+  it('maps a circle board and its shared decks', async () => {
+    const { client } = stubClient({
+      get_circle_board: { data: { streak: 5, studied_today: '3', week_start: '2026-11-23', weeks: [{ member_id: 'm1', week_cards: '96' }, { member_id: 'm2', week_cards: null }] }, error: null },
+      list_circle_decks: { data: [{ id: 'cd1', title: 'Bio', card_count: '42', shared_by: 'Mika', is_mine: false, can_remove: true }], error: null },
+      get_circle_deck: { data: { deck: { name: 'Bio', description: '' }, subDecks: [], cards: [{ deckKey: null, type: 'basic', front: 'Q', back: 'A', wrong: null }] }, error: null },
+    });
+    const api = new SupabaseSocial(client, ME);
+    expect(await api.getCircleBoard(ID, '2026-11-23')).toEqual({ streak: 5, studiedToday: 3, weekCards: { m1: 96, m2: null } });
+    expect(await api.listCircleDecks(ID)).toEqual([{ id: 'cd1', title: 'Bio', cardCount: 42, sharedBy: 'Mika', isMine: false, canRemove: true }]);
+    expect(await api.getCircleDeck('cd1')).toEqual({ deck: { name: 'Bio', description: '' }, subDecks: [], cards: [{ deckKey: null, type: 'basic', front: 'Q', back: 'A', wrong: null }] });
   });
 
   it('turns an error response into a SocialError', async () => {

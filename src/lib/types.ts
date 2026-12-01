@@ -33,7 +33,11 @@ export interface Mask {
   y: number;
   w: number;
   h: number;
+  /** Box colour; masks from before colours (none set) show as blue. */
+  color?: MaskColor;
 }
+
+export type MaskColor = 'blue' | 'clay' | 'sage' | 'mustard' | 'plum';
 
 export interface Occlusion {
   /** Key of the image blob in IndexedDB (see lib/images.ts). */

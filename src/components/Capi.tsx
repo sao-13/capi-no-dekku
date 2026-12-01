@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { CAPI_DROPPED, CAPI_LANDED, CAPI_POKED, CAPI_THROWN, CAPI_WOKEN } from '../content/messages';
 import { useSettings } from '../lib/settings';
+import { BODY, PALETTE } from './capiSprite';
 import { PixelSprite } from './Doodles';
 import './Capi.css';
 
@@ -9,88 +10,12 @@ import './Capi.css';
   wakes up startled when clicked, and can be dragged onto the top edge of any block to walk along it.
 */
 
-const BODY = {
-  walk1: [
-    '...............kk.......',
-    '..............kddk......',
-    '........kkkkkkkbbbkkk...',
-    '......kkllllllbbbbbbbkk.',
-    '.....kbllbbbbbbbbbbebbbk',
-    '....kblbbbbbbbbbbbbbbbbk',
-    '...kbbbbbbbbbbbbbbbbbbsk',
-    '..kbbbbbbbbbbbbbbbbpbssk',
-    '..kbbbbbbbbbbbbdbbbbbsnk',
-    '..kbbbbbbbbbbbbdbbbbbssk',
-    '..kdbbbbbbbbbbbbdbbbkkk.',
-    '..kddbbbbbbbbbbbbbbbk...',
-    '...kdddbbbbbbbbbbbddk...',
-    '....kkddddddddddddkk....',
-    '....kfk..kfk..kfk.kfk...',
-    '....kk...kk...kk..kk....',
-  ],
-  walk2: [
-    '...............kk.......',
-    '..............kddk......',
-    '........kkkkkkkbbbkkk...',
-    '......kkllllllbbbbbbbkk.',
-    '.....kbllbbbbbbbbbbebbbk',
-    '....kblbbbbbbbbbbbbbbbbk',
-    '...kbbbbbbbbbbbbbbbbbbsk',
-    '..kbbbbbbbbbbbbbbbbpbssk',
-    '..kbbbbbbbbbbbbdbbbbbsnk',
-    '..kbbbbbbbbbbbbdbbbbbssk',
-    '..kdbbbbbbbbbbbbdbbbkkk.',
-    '..kddbbbbbbbbbbbbbbbk...',
-    '...kdddbbbbbbbbbbbddk...',
-    '....kkddddddddddddkk....',
-    '.....kfk.kfk...kfkkfk...',
-    '.....kk..kk....kk.kk....',
-  ],
-  sleep: [
-    '........................',
-    '........................',
-    '...............kk.......',
-    '..............kddk......',
-    '........kkkkkkkbbbkkk...',
-    '......kkllllllbbbbbbbkk.',
-    '.....kbllbbbbbbbbbbbbbbk',
-    '....kblbbbbbbbbbbbbkkbbk',
-    '...kbbbbbbbbbbbbbbbbbbsk',
-    '..kbbbbbbbbbbbbbbbbpbssk',
-    '..kbbbbbbbbbbbbdbbbbbsnk',
-    '..kdbbbbbbbbbbbdbbbbbssk',
-    '..kddbbbbbbbbbbbdbbbkkk.',
-    '...kdddbbbbbbbbbbbbbk...',
-    '....kkkfkkkkkkkkkfkkk...',
-    '........................',
-  ],
-  startled: [
-    '...............kk.......',
-    '..............kddk......',
-    '........kkkkkkkbbbkkk...',
-    '......kkllllllbbbbbbbkk.',
-    '.....kbllbbbbbbbbbwwbbbk',
-    '....kblbbbbbbbbbbbwebbbk',
-    '...kbbbbbbbbbbbbbbbbbbbk',
-    '..kbbbbbbbbbbbbbbbbbbbsk',
-    '..kbbbbbbbbbbbbbbbbpbssk',
-    '..kbbbbbbbbbbbbdbbbbbsnk',
-    '..kdbbbbbbbbbbbbdbbbkkk.',
-    '..kddbbbbbbbbbbbbbbbk...',
-    '...kdddbbbbbbbbbbbddk...',
-    '....kkddddddddddddkk....',
-    '...kfk...kfk..kfk..kfk..',
-    '...kk....kk...kk...kk...',
-  ],
-};
-
-const PALETTE = { k: '#4a2c1e', b: '#c08a5a', l: '#d8a677', d: '#9c6a42', s: '#8a5c3b', n: '#3a2117', e: '#22140d', p: '#e3907e', f: '#5c3b28', w: '#ffffff' };
 
 const SIZE = 96; // 24 px of art at 4x: whole multiples keep the pixels crisp
 const W = SIZE;
 const H = SIZE * (16 / 24);
 const SPEED = 20; // px per second, an amble
-const SURFACES = '.panel, .sheet, .session-done-card, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .font-tile, .deck-tile, .deck-start-tile, .filedrop, .nofluff-card, .mcq-option, .option';
+const SURFACES = '.panel, .sheet, .session-done-card, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .cz-card, .deck-tile, .deck-start-tile, .filedrop, .mcq-option, .option, .fc-card';
 
 type Mode = 'walk' | 'idle' | 'sleep' | 'startled' | 'cheer' | 'held' | 'fall' | 'slide';
 
@@ -114,7 +39,9 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 function world() {
   const narrow = window.innerWidth <= 860;
   const solo = !!document.querySelector('.stage.is-solo');
-  return { left: narrow || solo ? 0 : 244, right: window.innerWidth, ground: window.innerHeight - (narrow && !solo ? 66 : 0) - H };
+  // The sidebar's live right edge: 0 when it's hidden (phones, Card studio) or absent (study and quiz), and following it as it slides.
+  const sidebar = document.querySelector('.sidebar')?.getBoundingClientRect();
+  return { left: Math.max(0, sidebar?.right ?? 0), right: window.innerWidth, ground: window.innerHeight - (narrow && !solo ? 66 : 0) - H };
 }
 
 export function Capi() {

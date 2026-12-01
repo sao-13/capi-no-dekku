@@ -6,6 +6,8 @@ export default defineConfig(({ mode }) => {
   // Only a supabase build ever loads supabase-js, so other builds leave its chunk out of the precache.
   const supabase = loadEnv(mode, '.', 'VITE_').VITE_BACKEND === 'supabase';
   return {
+    // The reserved ngrok URL that tunnels to the dev server.
+    server: { allowedHosts: ['papaya-anthology-giggly.ngrok-free.dev'] },
     build: {
       rolldownOptions: {
         output: {
@@ -24,10 +26,10 @@ export default defineConfig(({ mode }) => {
         // The png glob below already precaches the icons; this avoids duplicate entries.
         includeManifestIcons: false,
         manifest: {
-          name: 'Capiâ€™s Deck',
-          short_name: 'Capiâ€™s Deck',
+          name: 'Capi’s Deck',
+          short_name: 'Capi’s Deck',
           description:
-            'Capiâ€™s Deck is a quiet place to make flashcards, review them on a schedule, and see how your studying adds up.',
+            'Capi’s Deck is a quiet place to make flashcards, review them on a schedule, and see how your studying adds up.',
           id: '/',
           start_url: '/',
           scope: '/',

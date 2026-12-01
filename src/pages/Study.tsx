@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { CalendarCheck, Check, FolderOpen, Lightbulb, ListChecks, RotateCcw, X } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
@@ -16,6 +16,8 @@ import { gradeTyped, type TypeinResult } from '../lib/typein';
 import { SessionBar } from '../components/SessionBar';
 import { SessionDone } from '../components/SessionDone';
 import { StickyNotes } from '../components/StickyNotes';
+import { Capybara } from '../components/Capybara';
+import { tutorialLine } from '../lib/sample';
 import { setNotesOpen, useCardNote, useNotesOpen } from '../lib/notes';
 import { formatRelativeDay, plural, todayKey } from '../lib/dates';
 import type { AppData, DayKey, Grade } from '../lib/types';
@@ -24,7 +26,7 @@ import './Study.css';
 const NEW_PER_SESSION = 20;
 /** "Almost" holds a card back this long, unless nothing else is left to show. */
 const ALMOST_HOLD_MS = 5 * 60 * 1000;
-/** "Didn't understand" (and a wrong auto-graded answer) comes back after this many other cards. */
+/** "Didn't understand" (and a wrong Multiple Choice answer) comes back after this many other cards; Type-in comes back next. */
 const AGAIN_AFTER = 3;
 
 /** Due reviews first (oldest first), then up to NEW_PER_SESSION new items in the order they were written. */
@@ -80,7 +82,7 @@ export function Study() {
   const [chosen, setChosen] = useState<number | null>(null);
   const [typed, setTyped] = useState('');
   const [typedResult, setTypedResult] = useState<TypeinResult | null>(null);
-  const typedRef = useRef<HTMLInputElement>(null);
+  const typedRef = useRef<HTMLTextAreaElement>(null);
   /** Queue keys rated "Almost", with the time they may come back. */
   const holds = useRef(new Map<string, number>());
   const notesOpen = useNotesOpen();
@@ -124,6 +126,14 @@ export function Study() {
     [current?.key, position, isMcq],
   );
 
+  // The answer box grows with the text, so nothing scrolls inside it.
+  useLayoutEffect(() => {
+    const box = typedRef.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight}px`;
+  }, [typed, current?.key, position]);
+
   // Type-in cards start in the answer box.
   useEffect(() => {
     if (!isTypein || flipped) return;
@@ -154,7 +164,7 @@ export function Study() {
       const holdUntil = holds.current;
       holdUntil.delete(current.key);
       const rest = liveQueue.slice(position + 1);
-      if (grade === 3) rest.splice(Math.min(AGAIN_AFTER, rest.length), 0, current.key);
+      if (grade === 3) rest.splice(isTypein ? 0 : Math.min(AGAIN_AFTER, rest.length), 0, current.key);
       if (grade === 2) {
         rest.push(current.key);
         holdUntil.set(current.key, now + ALMOST_HOLD_MS);
@@ -202,7 +212,8 @@ export function Study() {
     setFlipped(true);
     whoosh();
     cheers.record(result.correct);
-    requestAnimationFrame(() => answerRef.current?.querySelector<HTMLButtonElement>('.mcq-next')?.focus());
+    // Focus leaves the answer box so 1/2/3, Space and Enter rate the card.
+    requestAnimationFrame(() => answerRef.current?.focus({ preventScroll: true }));
   }, [current, flipped, isTypein, typed, cheers]);
 
   const hint = useCallback(() => {
@@ -244,13 +255,11 @@ export function Study() {
         }
         return;
       }
-      if (isTypein) {
-        if (!flipped && e.key.toLowerCase() === 'h') {
+      // Once checked, a Type-in card is rated like the self-graded ones below.
+      if (isTypein && !flipped) {
+        if (e.key.toLowerCase() === 'h') {
           e.preventDefault();
           hint();
-        } else if (flipped && typedResult && (e.key === '1' || ((e.key === ' ' || e.key === 'Enter') && !onControl))) {
-          e.preventDefault();
-          answer(typedResult.correct ? 1 : 3);
         }
         return;
       }
@@ -275,7 +284,7 @@ export function Study() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [current, flipped, flip, answer, isMcq, isTypein, typedResult, options, choose, chosen, hint]);
+  }, [current, flipped, flip, answer, isMcq, isTypein, options, choose, chosen, hint]);
 
   const backTo = deck ? `/decks/${deck.id}` : '/';
   const backLabel = deck ? deck.name : 'Today';
@@ -425,6 +434,7 @@ export function Study() {
     type === 'cloze' ? plainText(clozeAnswer(current.card.front, Number(current.variant.slice(1)) || 1)) : plainText(answerText);
   const canHint = !flipped && type !== 'occlusion' && (isMcq ? options.length - 1 - ruledOut.size > 1 : hintLevel < 2);
   const mcqRight = chosen !== null && options[chosen] === current.card.back;
+  const tip = tutorialLine(current.card, current.variant, flipped || chosen !== null || typedResult !== null);
   const typedSpoken =
     typedResult &&
     [
@@ -434,6 +444,30 @@ export function Study() {
     ]
       .filter(Boolean)
       .join('. ');
+
+  // Type-in suggests a grade from the check by marking that button, but the learner picks.
+  const ratings = (suggest: Grade) => (
+    <div className="study-answers" role="group" aria-label="How did you do?">
+      <button type="button" className={`answer-btn${suggest === 1 ? ' is-good' : ''}`} onClick={() => answer(1)}>
+        <span className="answer-label">
+          Understood well <kbd>1</kbd>
+        </span>
+        <span className="answer-hint">Earns the point. Next review {describeInterval(nextIntervalDays(current.srs))}</span>
+      </button>
+      <button type="button" className="answer-btn" onClick={() => answer(2)}>
+        <span className="answer-label">
+          Almost <kbd>2</kbd>
+        </span>
+        <span className="answer-hint">Comes back in 5 minutes</span>
+      </button>
+      <button type="button" className={`answer-btn${suggest === 3 ? ' is-good' : ''}`} onClick={() => answer(3)}>
+        <span className="answer-label">
+          Didn't understand <kbd>3</kbd>
+        </span>
+        <span className="answer-hint">{isTypein ? 'Comes back right after this' : 'Comes back after a few cards'}</span>
+      </button>
+    </div>
+  );
 
   return (
     <div className="study" key={sessionKey}>
@@ -457,6 +491,16 @@ export function Study() {
         gain={cheers.gain}
         notes={{ open: notesOpen, hasNote: currentNote.trim() !== '', onToggle: () => setNotesOpen(!notesOpen) }}
       />
+
+      {tip && (
+        <div className="capi-tip">
+          <Capybara size={72} className="capi-tip-pet" />
+          <p className="capi-tip-text" aria-live="polite">
+            <span className="visually-hidden">Capi says: </span>
+            {tip}
+          </p>
+        </div>
+      )}
 
       <div className="sticky-host">
         <div className="study-stage" ref={stageRef} tabIndex={-1} aria-label="Flashcard">
@@ -561,13 +605,11 @@ export function Study() {
             )
           ) : isTypein ? (
             typedResult ? (
-              <div className="mcq-foot">
-                <p className={`mcq-result ${typedResult.correct ? 'is-right' : 'is-wrong'}`} role="status">
-                  {typedResult.correct ? 'Right!' : 'Not quite. It comes back after a few cards.'}
+              <div className="typein-rate">
+                <p className={`mcq-result typein-result ${typedResult.correct ? 'is-right' : 'is-wrong'}`} role="status">
+                  {typedResult.correct ? 'Right!' : 'Not quite. Rate how close you were.'}
                 </p>
-                <button type="button" className="btn btn-primary mcq-next" onClick={() => answer(typedResult.correct ? 1 : 3)}>
-                  Next card <kbd>Enter</kbd>
-                </button>
+                {ratings(typedResult.correct ? 1 : 3)}
               </div>
             ) : (
               <form
@@ -577,29 +619,38 @@ export function Study() {
                   checkTyped();
                 }}
               >
-                <label htmlFor="typein-answer" className="visually-hidden">
-                  Your answer
-                </label>
-                <input
-                  ref={typedRef}
-                  id="typein-answer"
-                  className="input"
-                  type="text"
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                  onKeyDown={(e) => {
-                    // Enter held down from the previous card must not check this one blank.
-                    if (e.repeat && e.key === 'Enter') e.preventDefault();
-                  }}
-                  placeholder="Your answer"
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                />
+                <div className="typein-note">
+                  <div className="typein-bar" aria-hidden="true">
+                    Your answer
+                  </div>
+                  <label htmlFor="typein-answer" className="visually-hidden">
+                    Your answer
+                  </label>
+                  <textarea
+                    ref={typedRef}
+                    id="typein-answer"
+                    className="typein-paper"
+                    rows={2}
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                      // Enter checks rather than starting a new line; one held down from the previous card must not check this one blank.
+                      e.preventDefault();
+                      if (!e.repeat) checkTyped();
+                    }}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                </div>
                 <button type="submit" className="btn btn-lg study-reveal">
                   Check <kbd>Enter</kbd>
                 </button>
+                <p className="field-hint study-legend">
+                  Then rate it: <kbd>1</kbd> Understood well, <kbd>2</kbd> Almost, <kbd>3</kbd> Didn't understand
+                </p>
               </form>
             )
           ) : !flipped ? (
@@ -612,26 +663,7 @@ export function Study() {
               </p>
             </>
           ) : (
-            <div className="study-answers" role="group" aria-label="How did you do?">
-              <button type="button" className="answer-btn is-good" onClick={() => answer(1)}>
-                <span className="answer-label">
-                  Understood well <kbd>1</kbd>
-                </span>
-                <span className="answer-hint">Earns the point. Next review {describeInterval(nextIntervalDays(current.srs))}</span>
-              </button>
-              <button type="button" className="answer-btn" onClick={() => answer(2)}>
-                <span className="answer-label">
-                  Almost <kbd>2</kbd>
-                </span>
-                <span className="answer-hint">Comes back in 5 minutes</span>
-              </button>
-              <button type="button" className="answer-btn" onClick={() => answer(3)}>
-                <span className="answer-label">
-                  Didn't understand <kbd>3</kbd>
-                </span>
-                <span className="answer-hint">Comes back after a few cards</span>
-              </button>
-            </div>
+            ratings(1)
           )}
           {(canHint || (!flipped && type !== 'occlusion')) && (
             <div className="hint-row">

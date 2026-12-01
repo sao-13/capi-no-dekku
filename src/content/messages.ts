@@ -80,6 +80,57 @@ export const CAPI_LANDED = ['@_@ dizzy…', 'ok that was kinda fun', 'my bones�
 /** When you drop Capi somewhere after dragging him. */
 export const CAPI_DROPPED = ['wheee', 'new spot, nice', 'put me down gently!!', 'ok i live here now'];
 
+/**
+ * Capi's tips in the "Tutorial Cards | Chemistry" deck, one entry per card in the order they come
+ * up: Basic, Reversed, Cloze, Multiple Choice, Type-in, Image. Each pair is
+ * [before you answer, after you answer]. Cards asked more than once (Reversed asks both ways,
+ * the Image card asks each box) have one pair per time.
+ */
+export const CAPI_TUTORIAL: [string, string][][] = [
+  [
+    [
+      'hi cutie! i’m Capi ^^ this is a Basic card. think of the answer, then press Space (or Show answer) to flip it!',
+      'nice! now rate it: 1 if u knew it, 2 if almost, 3 if not. be honest, i won’t tell~',
+    ],
+  ],
+  [
+    ['ooh, a Reversed card! what element is Na? flip it when ur ready~', 'good job! rate it just like before ^^'],
+    [
+      'see? same card, other way round! reversed cards ask both ways. now u give the symbol',
+      'yay! that’s how u learn both directions at once',
+    ],
+  ],
+  [
+    [
+      'this is a Cloze card: fill in the blank in ur head! stuck? press H for a free hint',
+      'nice! cloze cards are great for definitions. rate it and keep going~',
+    ],
+  ],
+  [
+    [
+      'Multiple Choice time! click an answer or press 1-4. press H to rule out a wrong one',
+      'nice pick! now press Enter (or Next card) to keep going',
+    ],
+  ],
+  [
+    [
+      'now a Type-in card! type ur answer in the box, then press Enter to check',
+      'small typos are ok ^^ look at what u typed, then rate it 1, 2 or 3',
+    ],
+  ],
+  [
+    [
+      'last one! an Image card. what’s hiding under the marked box? flip to check~',
+      'nice! each box gets asked on its own, so a couple more of these',
+    ],
+    ['same picture, new box! which part is this one?', 'almost done!!'],
+    [
+      'final box, u got this!',
+      'and that’s every card type! now try making ur own in Card studio ✿',
+    ],
+  ],
+];
+
 /* ------------------------------------------------------------------------------------------ */
 /* Nothing below needs editing. */
 

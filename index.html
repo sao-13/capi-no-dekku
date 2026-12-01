@@ -22,7 +22,7 @@
       // Apply saved look-and-feel before first paint so there is no flash (see src/lib/settings.ts).
       (function () {
         var root = document.documentElement;
-        var s = { theme: 'light', font: 'storybook', wallpaper: 'cottage', doodles: true, noFluff: false };
+        var s = { theme: 'light', font: 'storybook', wallpaper: 'autumn', panelOpacity: 0, doodles: true, noFluff: false };
         try {
           var saved = JSON.parse(localStorage.getItem('margin:settings') || 'null');
           if (saved) for (var k in saved) s[k] = saved[k];

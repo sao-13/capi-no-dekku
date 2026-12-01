@@ -30,7 +30,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--s5);
-  width: var(--sidebar-w);
+  width: var(--sidebar-full);
   padding: var(--s5) var(--s2) var(--s4) var(--s3);
   border-right: 2px solid var(--sidebar-line);
   background: var(--sidebar);
@@ -137,14 +137,6 @@ body {
   margin-top: auto;
 }
 
-.side-foot .pomo-trigger {
-  font-size: var(--fs-base);
-}
-
-.side-foot .pomo-trigger svg {
-  color: var(--accent-ink);
-}
-
 .side-customize {
   font-size: var(--fs-base);
   font-weight: 600;
@@ -195,6 +187,44 @@ body {
 :root:has(.stage.is-solo) {
   --sidebar-w: 0px;
   --float-top: 20px;
+}
+
+/* Card studio starts with the sidebar slid away (its header button brings it back). Desktop only: phones have no sidebar. */
+@media (min-width: 861px) {
+  :root:has(.studio.sidebar-hidden) {
+    --sidebar-w: 0px;
+  }
+
+  .sidebar {
+    transition:
+      transform 200ms var(--ease),
+      visibility 0s;
+  }
+
+  :root:has(.studio.sidebar-hidden) .sidebar {
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform 200ms var(--ease),
+      visibility 0s linear 200ms;
+  }
+
+  .stage.is-wide {
+    transition: margin-left 200ms var(--ease);
+  }
+
+  .stage.is-wide::before {
+    transition: left 200ms var(--ease);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  :root:has(.studio.sidebar-hidden) .sidebar,
+  .stage.is-wide,
+  .stage.is-wide::before {
+    transition: none;
+  }
 }
 
 /* Clip, not hide: the sticky note's peel swings briefly past the window edge and must not cause sideways scroll. */

@@ -34,6 +34,7 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
 
 export const putImage = (id: string, blob: Blob) => tx('readwrite', (s) => s.put(blob, id));
 export const getImage = (id: string) => tx<Blob | undefined>('readonly', (s) => s.get(id));
+export const deleteImage = (id: string) => tx('readwrite', (s) => s.delete(id));
 
 export interface PreparedImage {
   blob: Blob;

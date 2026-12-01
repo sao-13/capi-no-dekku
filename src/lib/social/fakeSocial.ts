@@ -5,7 +5,18 @@ import { uid } from '../repo/uuid';
 import type { SocialApi } from './api';
 import { shareTitle } from './share';
 import {
+  ACCESSORIES,
   SocialError,
+  toAccessory,
+  type CircleBoard,
+  type CircleDeck,
+  CIRCLE_COLORS,
+  CIRCLE_MASCOTS,
+  toCircleColor,
+  toCircleMascot,
+  type CircleColor,
+  type CircleMascot,
+  type CircleStyle,
   type CircleDetail,
   type CircleSummary,
   type DeckShare,
@@ -32,9 +43,13 @@ export type SocialMethod = keyof SocialApi;
 const DAY_MICRO = 86_400_000_000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const TOKEN = /^[0-9a-f]{64}$/;
-const REPORT_KINDS: ReportKind[] = ['friend', 'circle_member', 'circle', 'deck_share'];
+const REPORT_KINDS: ReportKind[] = ['friend', 'circle_member', 'circle', 'deck_share', 'circle_deck'];
 const REPORT_REASONS: ReportReason[] = ['spam', 'harassment', 'inappropriate_name', 'inappropriate_content', 'other'];
 const chars = (s: string) => [...s].length;
+const utcDay = (micro: number) => microToIso(micro).slice(0, 10);
+const addDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Monday of the week holding `day`. */
+const weekStart = (day: string) => addDay(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
 
 interface ProfileRow extends MyProfile {
   id: string;
@@ -55,6 +70,9 @@ interface CircleRow {
   name: string;
   inviteToken: string;
   createdAt: number;
+  /** Missing on circles saved before colours, like a null column. */
+  color?: CircleColor | null;
+  mascot?: CircleMascot;
 }
 
 interface MemberRow {
@@ -75,6 +93,15 @@ interface ShareRow {
   revokedAt: number | null;
 }
 
+interface CircleDeckRow {
+  id: string;
+  circleId: string;
+  sharerId: string;
+  deckId: string;
+  title: string;
+  createdAt: number;
+}
+
 export interface ReportRow {
   id: string;
   reporterId: string;
@@ -92,10 +119,11 @@ interface State {
   circles: CircleRow[];
   members: MemberRow[];
   shares: ShareRow[];
+  circleDecks: CircleDeckRow[];
   reports: ReportRow[];
 }
 
-const emptyState = (): State => ({ profiles: {}, friendships: [], circles: [], members: [], shares: [], reports: [] });
+const emptyState = (): State => ({ profiles: {}, friendships: [], circles: [], members: [], shares: [], circleDecks: [], reports: [] });
 
 const invalid = (message: string, code = '22023') => new SocialError('invalid', message, code);
 const notFound = (message: string) => new SocialError('not_found', message, 'P0002');
@@ -152,6 +180,7 @@ export class FakeSocialServer {
       showLevel: true,
       showAccuracy: true,
       showWeeklyCards: false,
+      accessory: 'none',
     };
     this.save();
   }
@@ -219,6 +248,30 @@ export class FakeSocialServer {
     return this.remote.rows('cards').filter((c) => c.user_id === ownerId && c.deleted_at === null);
   }
 
+  /** private.deck_payload: the get_shared_deck body for one live deck, or null. */
+  deckPayload(ownerId: string, deckId: string): SharedDeck | null {
+    const decks = this.liveDecks(ownerId);
+    const deck = decks.find((d) => d.id === deckId);
+    if (!deck) return null;
+    const byCreated = (a: { created_at: string; id: string }, b: { created_at: string; id: string }) =>
+      isoToMicro(a.created_at) - isoToMicro(b.created_at) || byText(a.id, b.id);
+    const subs = decks.filter((d) => d.parent_id === deck.id).sort(byCreated);
+    const keys = new Map(subs.map((d, i) => [d.id, `s${i + 1}`]));
+    const cards = this.liveCards(ownerId)
+      .filter((c) => c.type !== 'occlusion' && (c.deck_id === deck.id || keys.has(c.deck_id)))
+      .sort(byCreated);
+    return {
+      deck: { name: deck.name, description: deck.description },
+      subDecks: subs.map((d) => ({ key: keys.get(d.id)!, name: d.name, description: d.description })),
+      cards: cards.map((c) => ({ deckKey: keys.get(c.deck_id) ?? null, type: c.type, front: c.front, back: c.back, wrong: c.wrong ?? null })),
+    };
+  }
+
+  /** Drops what a member shared into a circle (the circle_members delete trigger). */
+  dropMemberDecks(s: State, circleId: string, userId: string) {
+    s.circleDecks = s.circleDecks.filter((d) => !(d.circleId === circleId && d.sharerId === userId));
+  }
+
   /* Persistence (DEV only) */
 
   private load() {
@@ -257,7 +310,7 @@ export class FakeSocial implements SocialApi {
   getMyProfile(): Promise<MyProfile> {
     return this.run('getMyProfile', (s) => {
       const { id: _id, ...profile } = this.server.profile(s, this.userId);
-      return profile;
+      return { ...profile, accessory: toAccessory(profile.accessory) };
     });
   }
 
@@ -273,7 +326,9 @@ export class FakeSocial implements SocialApi {
           throw invalid('username taken', '23505');
         }
       }
-      for (const key of ['username', 'searchable', 'showStreak', 'showLevel', 'showAccuracy', 'showWeeklyCards'] as const) {
+      // The CHECK on profiles.accessory.
+      if (patch.accessory !== undefined && !ACCESSORIES.includes(patch.accessory)) throw invalid('accessory check', '23514');
+      for (const key of ['username', 'searchable', 'showStreak', 'showLevel', 'showAccuracy', 'showWeeklyCards', 'accessory'] as const) {
         if (patch[key] !== undefined) (p as unknown as Record<string, unknown>)[key] = patch[key];
       }
     });
@@ -310,6 +365,7 @@ export class FakeSocial implements SocialApi {
             direction: f.status === 'pending' ? (f.addressee === me ? 'incoming' : 'outgoing') : null,
             displayName: other.displayName,
             username: other.username,
+            accessory: toAccessory(other.accessory),
             ...stats,
           };
         })
@@ -393,19 +449,33 @@ export class FakeSocial implements SocialApi {
       s.circles
         .filter((c) => c.ownerId === this.userId || this.server.isMember(s, c.id, this.userId))
         .sort((a, b) => byText(a.name, b.name) || byText(a.id, b.id))
-        .map((c) => ({ id: c.id, name: c.name })),
+        .map((c) => ({ id: c.id, name: c.name, color: toCircleColor(c.color), mascot: toCircleMascot(c.mascot) })),
     );
   }
 
-  createCircle(name: string): Promise<string> {
+  createCircle(name: string, style?: CircleStyle): Promise<string> {
     return this.run('createCircle', (s, now) => {
       const v = name.trim();
       if (nameProblem(v)) throw invalid('circle name not allowed');
+      const color = style?.color ?? 'rust';
+      const mascot = style?.mascot ?? 'plain';
+      if (!CIRCLE_COLORS.includes(color) || !CIRCLE_MASCOTS.includes(mascot)) throw invalid('unknown colour or look');
       if (s.circles.filter((c) => c.ownerId === this.userId).length >= 10) throw limit('you can own at most 10 circles');
       const id = uid();
-      s.circles.push({ id, ownerId: this.userId, name: v, inviteToken: newToken(), createdAt: now });
+      s.circles.push({ id, ownerId: this.userId, name: v, inviteToken: newToken(), createdAt: now, color, mascot });
       s.members.push({ id: uid(), circleId: id, userId: this.userId, role: 'owner', joinedAt: now });
       return id;
+    });
+  }
+
+  updateCircle(circleId: string, name: string, style: CircleStyle): Promise<void> {
+    return this.run('updateCircle', (s) => {
+      const v = name.trim();
+      if (nameProblem(v)) throw invalid('circle name not allowed');
+      if (!CIRCLE_COLORS.includes(style.color) || !CIRCLE_MASCOTS.includes(style.mascot)) throw invalid('unknown colour or look');
+      const circle = s.circles.find((c) => c.id === circleId && c.ownerId === this.userId);
+      if (!circle) throw notFound('circle not found');
+      Object.assign(circle, { name: v, color: style.color, mascot: style.mascot });
     });
   }
 
@@ -418,6 +488,8 @@ export class FakeSocial implements SocialApi {
       return {
         id: circle.id,
         name: circle.name,
+        color: toCircleColor(circle.color),
+        mascot: toCircleMascot(circle.mascot),
         isOwner,
         inviteToken: isOwner ? circle.inviteToken : null,
         members: s.members
@@ -429,12 +501,104 @@ export class FakeSocial implements SocialApi {
               memberId: m.id,
               displayName: p?.displayName ?? 'Learner',
               username: p?.username ?? null,
+              accessory: toAccessory(p?.accessory),
               role: m.role,
               isMe: m.userId === this.userId,
               ...this.server.sharedStats(s, m.userId),
             };
           }),
       };
+    });
+  }
+
+  getCircleBoard(circleId: string, today: string): Promise<CircleBoard> {
+    return this.run('getCircleBoard', (s, now) => {
+      if (!this.server.isMember(s, circleId, this.userId)) throw notFound('circle not found');
+      const circle = s.circles.find((c) => c.id === circleId);
+      if (!circle) throw notFound('circle not found');
+      const utc = utcDay(now);
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(today) && today >= addDay(utc, -1) && today <= addDay(utc, 1) ? today : utc;
+      const week = weekStart(day);
+      const since = addDay(utcDay(circle.createdAt), -1);
+      const members = s.members.filter((m) => m.circleId === circleId).sort((a, b) => a.joinedAt - b.joinedAt || byText(a.id, b.id));
+      const users = new Set(members.map((m) => m.userId));
+      const rows = this.server.remote.dailyStats().filter((r) => users.has(r.user_id) && r.cards_reviewed > 0);
+      const active = new Set(rows.filter((r) => r.day >= since && r.day <= day).map((r) => r.day));
+      let streak = 0;
+      let cursor: string | null = active.has(day) ? day : active.has(addDay(day, -1)) ? addDay(day, -1) : null;
+      while (cursor && active.has(cursor)) {
+        streak++;
+        cursor = addDay(cursor, -1);
+      }
+      const weekCards: Record<string, number | null> = {};
+      for (const m of members) {
+        const shown = m.userId === this.userId || s.profiles[m.userId]?.showWeeklyCards === true;
+        weekCards[m.id] = shown ? rows.filter((r) => r.user_id === m.userId && r.day >= week && r.day <= addDay(week, 6)).reduce((n, r) => n + r.cards_reviewed, 0) : null;
+      }
+      return { streak, studiedToday: new Set(rows.filter((r) => r.day === day).map((r) => r.user_id)).size, weekCards };
+    });
+  }
+
+  listCircleDecks(circleId: string): Promise<CircleDeck[]> {
+    return this.run('listCircleDecks', (s) => {
+      if (!this.server.isMember(s, circleId, this.userId)) throw notFound('circle not found');
+      const isOwner = s.circles.some((c) => c.id === circleId && c.ownerId === this.userId);
+      return s.circleDecks
+        .filter((d) => d.circleId === circleId)
+        .sort((a, b) => b.createdAt - a.createdAt || byText(a.id, b.id))
+        .flatMap((d): CircleDeck[] => {
+          const payload = this.server.deckPayload(d.sharerId, d.deckId);
+          if (!payload) return [];
+          return [
+            {
+              id: d.id,
+              title: d.title,
+              cardCount: payload.cards.length,
+              sharedBy: s.profiles[d.sharerId]?.displayName ?? 'Learner',
+              isMine: d.sharerId === this.userId,
+              canRemove: d.sharerId === this.userId || isOwner,
+            },
+          ];
+        });
+    });
+  }
+
+  shareDeckToCircle(circleId: string, deckId: string): Promise<string> {
+    return this.run('shareDeckToCircle', (s, now) => {
+      if (!this.server.isMember(s, circleId, this.userId)) throw notFound('circle not found');
+      const deck = this.server.liveDecks(this.userId).find((d) => d.id === deckId && d.parent_id === null);
+      if (!deck) throw notFound('deck not found');
+      const title = shareTitle(deck.name);
+      if (nameProblem(title)) throw invalid('this deck name can not be shared');
+      const existing = s.circleDecks.find((d) => d.circleId === circleId && d.deckId === deckId);
+      if (existing) return existing.id;
+      if (s.circleDecks.filter((d) => d.circleId === circleId).length >= 30) throw limit('at most 30 shared decks per circle');
+      const id = uid();
+      s.circleDecks.push({ id, circleId, sharerId: this.userId, deckId, title, createdAt: now });
+      return id;
+    });
+  }
+
+  unshareCircleDeck(circleDeckId: string): Promise<void> {
+    return this.run('unshareCircleDeck', (s) => {
+      const row = s.circleDecks.find(
+        (d) =>
+          d.id === circleDeckId &&
+          this.server.isMember(s, d.circleId, this.userId) &&
+          (d.sharerId === this.userId || s.circles.some((c) => c.id === d.circleId && c.ownerId === this.userId)),
+      );
+      if (!row) throw notFound('shared deck not found');
+      s.circleDecks = s.circleDecks.filter((d) => d !== row);
+    });
+  }
+
+  getCircleDeck(circleDeckId: string): Promise<SharedDeck> {
+    return this.run('getCircleDeck', (s) => {
+      const row = s.circleDecks.find((d) => d.id === circleDeckId);
+      if (!row || !this.server.isMember(s, row.circleId, this.userId)) throw notFound('shared deck not found');
+      const payload = this.server.deckPayload(row.sharerId, row.deckId);
+      if (!payload) throw notFound('shared deck not found');
+      return payload;
     });
   }
 
@@ -470,6 +634,7 @@ export class FakeSocial implements SocialApi {
         if (!next) {
           s.circles = s.circles.filter((c) => c.id !== circleId);
           s.members = s.members.filter((m) => m.circleId !== circleId);
+          s.circleDecks = s.circleDecks.filter((d) => d.circleId !== circleId);
           return;
         }
         const circle = s.circles.find((c) => c.id === circleId)!;
@@ -477,6 +642,7 @@ export class FakeSocial implements SocialApi {
         next.role = 'owner';
       }
       s.members = s.members.filter((m) => m !== mine);
+      this.server.dropMemberDecks(s, circleId, this.userId);
     });
   }
 
@@ -486,6 +652,7 @@ export class FakeSocial implements SocialApi {
       if (!member) throw notFound('member not found');
       if (member.userId === this.userId) throw invalid('use leave_circle to leave your own circle');
       s.members = s.members.filter((m) => m !== member);
+      this.server.dropMemberDecks(s, member.circleId, member.userId);
     });
   }
 
@@ -524,22 +691,9 @@ export class FakeSocial implements SocialApi {
       if (typeof token !== 'string' || !TOKEN.test(token)) throw notFound('share link not valid');
       const share = s.shares.find((sh) => sh.token === token && sh.revokedAt === null);
       if (!share) throw notFound('share link not valid');
-      const decks = this.server.liveDecks(share.ownerId);
-      const deck = decks.find((d) => d.id === share.deckId);
-      if (!deck) throw notFound('share link not valid');
-      const byCreated = (a: { created_at: string; id: string }, b: { created_at: string; id: string }) =>
-        isoToMicro(a.created_at) - isoToMicro(b.created_at) || byText(a.id, b.id);
-      const subs = decks.filter((d) => d.parent_id === deck.id).sort(byCreated);
-      const keys = new Map(subs.map((d, i) => [d.id, `s${i + 1}`]));
-      const cards = this.server
-        .liveCards(share.ownerId)
-        .filter((c) => c.type !== 'occlusion' && (c.deck_id === deck.id || keys.has(c.deck_id)))
-        .sort(byCreated);
-      return {
-        deck: { name: deck.name, description: deck.description },
-        subDecks: subs.map((d) => ({ key: keys.get(d.id)!, name: d.name, description: d.description })),
-        cards: cards.map((c) => ({ deckKey: keys.get(c.deck_id) ?? null, type: c.type, front: c.front, back: c.back, wrong: c.wrong ?? null })),
-      };
+      const payload = this.server.deckPayload(share.ownerId, share.deckId);
+      if (!payload) throw notFound('share link not valid');
+      return payload;
     });
   }
 
@@ -562,6 +716,9 @@ export class FakeSocial implements SocialApi {
       } else if (report.kind === 'circle') {
         const c = s.circles.find((x) => x.id === report.ref && x.ownerId !== me && this.server.isMember(s, x.id, me));
         if (c) target = { ref: c.id, user: c.ownerId };
+      } else if (report.kind === 'circle_deck') {
+        const d = s.circleDecks.find((x) => x.id === report.ref && x.sharerId !== me && this.server.isMember(s, x.circleId, me));
+        if (d) target = { ref: d.id, user: d.sharerId };
       } else if (report.token && TOKEN.test(report.token)) {
         const sh = s.shares.find((x) => x.token === report.token && x.revokedAt === null && x.ownerId !== me);
         if (sh) target = { ref: sh.id, user: sh.ownerId };

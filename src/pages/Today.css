@@ -48,9 +48,7 @@
 }
 
 .home-empty {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
+  margin: 0 0 var(--s2);
 }
 
 .tomato {

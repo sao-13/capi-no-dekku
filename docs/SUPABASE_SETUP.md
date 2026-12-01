@@ -14,6 +14,8 @@ The files in `supabase/migrations/` are forward-only and must run **in this orde
 4. `20261119000400_social.sql`: `friendships`, `circles`, `circle_members` and the friend and circle RPCs
 5. `20261119000500_shares_reports.sql`: `deck_shares`, `reports` and their RPCs
 6. `20261119000600_friend_request_log.sql`: `private.friend_request_log`, and `send_friend_request` counts its rate limit there (declines no longer free it up)
+7. `20261123000100_friends_board.sql`: `profiles.accessory`, `get_circle_board` (circle streak, today count, weekly cards), `circle_decks` with `list_circle_decks` / `share_deck_to_circle` / `unshare_circle_deck` / `get_circle_deck`, and the `circle_deck` report kind
+8. `20261128000100_circle_style.sql`: `circles.color` and `circles.mascot`, `create_circle(p_name, p_color, p_mascot)` (replaces the one-argument version) and `update_circle` for owners
 
 **SQL editor:** Dashboard > SQL Editor > New query. Paste the whole of file 1, run it, then file 2, and so on. Each file should finish with "Success. No rows returned".
 

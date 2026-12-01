@@ -6,10 +6,17 @@ async function freshProfile() {
 }
 
 describe('guest profile', () => {
-  it('starts without a name and shows "Learner"', async () => {
+  it('starts without a name and shows "cutiepatootie"', async () => {
     const p = await freshProfile();
     expect(p.getProfile()).toEqual({ displayName: '' });
-    expect(p.shownName()).toBe('Learner');
+    expect(p.shownName()).toBe('cutiepatootie');
+  });
+
+  it('shows "cutiepatootie" when the saved name is the server default "Learner"', async () => {
+    localStorage.setItem('margin:profile', JSON.stringify({ displayName: 'Learner' }));
+    const p = await freshProfile();
+    expect(p.shownName()).toBe('cutiepatootie');
+    localStorage.removeItem('margin:profile');
   });
 
   it('trims the name and keeps it across a reload', async () => {
@@ -43,7 +50,7 @@ describe('guest profile', () => {
     localStorage.setItem('margin:profile', JSON.stringify({ displayName: 42 }));
     const p = await freshProfile();
     expect(p.getProfile()).toEqual({ displayName: '' });
-    expect(p.shownName()).toBe('Learner');
+    expect(p.shownName()).toBe('cutiepatootie');
   });
 
   it('keeps the same snapshot until the name changes (useSyncExternalStore)', async () => {

@@ -39,28 +39,44 @@
   margin-top: var(--s1);
 }
 
-/* A new, empty deck: two big starting tiles (one on a sub deck) */
+/* A new, empty deck: a short welcome and two big starting tiles (one, centred, on a sub deck) */
+
+.deck-start-wrap {
+  display: grid;
+  gap: var(--s3);
+  padding-top: var(--s2);
+}
+
+.deck-start-intro {
+  display: grid;
+  gap: var(--s-half);
+  text-align: center;
+}
 
 .deck-start {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 280px));
-  gap: var(--s2);
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: var(--s3);
+}
+
+.deck-start.is-single {
+  grid-template-columns: minmax(0, 360px);
+  justify-content: center;
 }
 
 .deck-start-tile {
   display: grid;
-  place-items: center;
+  justify-items: center;
   align-content: center;
   gap: var(--s1);
-  min-height: 144px;
-  padding: var(--s3);
+  min-height: 216px;
+  padding: var(--s4) var(--s3);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-serif);
-  font-size: var(--fs-md);
-  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
   transition:
     transform var(--dur) var(--ease),
@@ -68,8 +84,29 @@
     border-color var(--dur) var(--ease);
 }
 
-.deck-start-tile svg {
+.deck-start-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: var(--s1);
+  border: 2px solid var(--sidebar-line);
+  border-radius: 0;
+  background: var(--accent-wash);
+  box-shadow: 4px 4px 0 var(--border);
   color: var(--accent-ink);
+}
+
+.deck-start-name {
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.deck-start-desc {
+  max-width: 28ch;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
 .deck-start-tile:hover {
@@ -82,27 +119,6 @@
   .deck-start-tile:hover {
     transform: none;
   }
-}
-
-/* Add card */
-
-.add-card,
-.card-edit {
-  display: grid;
-  gap: var(--s2);
-}
-
-.add-card-sides {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--s2);
-}
-
-.add-card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2);
 }
 
 /* Card filters: text, category and type in one row, wrapping under the heading on narrow screens */
@@ -194,10 +210,6 @@
 }
 
 @media (max-width: 760px) {
-  .add-card-sides {
-    grid-template-columns: 1fr;
-  }
-
   .card-filters {
     width: 100%;
   }

@@ -1,18 +1,23 @@
-/* Shared controls: buttons, fields, dialogs, toasts, empty states. */
+/*
+  Shared controls: buttons, fields, dialogs, toasts, empty states.
+  Retro look (classic Mac / Windows 3.1): flat fills, 2px --ink borders, small corners, a hard 2px
+  --ink offset shadow that a press sinks into, sunken fields, dotted focus. No blur or gradients.
+*/
 
 .btn {
   --btn-bg: var(--surface);
   --btn-fg: var(--text);
-  --btn-border: var(--control-border);
+  --btn-border: var(--ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--s1);
   min-height: 40px;
   padding: 0 var(--s2);
-  border: 1px solid var(--btn-border);
-  border-radius: var(--r-sm);
+  border: 2px solid var(--btn-border);
+  border-radius: var(--r-control);
   background: var(--btn-bg);
+  box-shadow: var(--btn-shadow, 2px 2px 0 var(--ink));
   color: var(--btn-fg);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -30,9 +35,20 @@
   --btn-bg: var(--surface-raised);
 }
 
+/* Pressed: sinks into its shadow, instantly. */
+.btn:active:not(:disabled, [aria-disabled='true']) {
+  transform: translate(2px, 2px);
+  --btn-shadow: none;
+}
+
+/* Disabled: no fade; readable muted text (>= 5.2:1) on the surface, dotted border, no shadow. */
 .btn:disabled,
 .btn[aria-disabled='true'] {
-  opacity: 0.55;
+  --btn-bg: var(--surface);
+  --btn-fg: var(--paper-muted);
+  --btn-border: var(--paper-muted);
+  --btn-shadow: none;
+  border-style: dotted;
   cursor: not-allowed;
 }
 
@@ -43,40 +59,46 @@
 .btn-primary {
   --btn-bg: var(--accent);
   --btn-fg: var(--on-accent);
-  --btn-border: var(--accent);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   --btn-bg: color-mix(in srgb, var(--accent) 88%, var(--text));
-  --btn-border: var(--btn-bg);
 }
 
+/* Quiet buttons are flat toolbar buttons: no frame until hovered. */
 .btn-quiet {
   --btn-bg: transparent;
   --btn-border: transparent;
   --btn-fg: var(--text);
+  --btn-shadow: none;
   padding: 0 var(--s1);
 }
 
-.btn-quiet:hover {
+.btn-quiet:hover:not(:disabled) {
   --btn-bg: var(--surface);
+  --btn-border: var(--ink);
+  --btn-shadow: 2px 2px 0 var(--ink);
+}
+
+.btn-quiet:disabled {
+  --btn-bg: transparent;
+  --btn-border: transparent;
 }
 
 .btn-danger {
   --btn-fg: var(--danger);
 }
 
-.btn-danger:hover {
+.btn-danger:hover:not(:disabled) {
   --btn-bg: var(--danger-wash);
 }
 
 .btn-danger.btn-solid {
   --btn-bg: var(--danger);
   --btn-fg: var(--bg);
-  --btn-border: var(--danger);
 }
 
-.btn-danger.btn-solid:hover {
+.btn-danger.btn-solid:hover:not(:disabled) {
   --btn-bg: color-mix(in srgb, var(--danger) 88%, var(--text));
 }
 
@@ -92,14 +114,15 @@
   font-size: var(--fs-xs);
 }
 
+/* Icon buttons: flat until hovered, then framed like a button; a press sinks. */
 .icon-btn {
   display: inline-grid;
   place-items: center;
   width: 40px;
   height: 40px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  border: 2px solid transparent;
+  border-radius: var(--r-control);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -108,12 +131,25 @@
     color var(--dur) var(--ease);
 }
 
-.icon-btn:hover {
+.icon-btn:hover:not(:disabled) {
+  border-color: var(--ink);
   background: var(--surface);
+  box-shadow: 2px 2px 0 var(--ink);
   color: var(--text);
 }
 
-.icon-btn.danger:hover {
+.icon-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.icon-btn:disabled {
+  border-style: dotted;
+  color: var(--paper-muted);
+  cursor: not-allowed;
+}
+
+.icon-btn.danger:hover:not(:disabled) {
   color: var(--danger);
   background: var(--danger-wash);
 }
@@ -148,15 +184,17 @@
   color: var(--danger);
 }
 
+/* Sunken fields (Windows 3.1): ink frame, darker inner line top and left, paper inside. */
 .input,
 .textarea,
 .select {
   width: 100%;
   min-height: 40px;
   padding: var(--s1) 12px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--r-sm);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
   background: var(--bg);
+  box-shadow: inset 2px 2px 0 var(--field-shade);
   color: var(--text);
   line-height: var(--lh-snug);
   transition: border-color var(--dur) var(--ease);
@@ -177,8 +215,15 @@
 .input:focus-visible,
 .textarea:focus-visible,
 .select:focus-visible {
-  outline-offset: 0;
-  border-color: var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.input:disabled,
+.textarea:disabled,
+.select:disabled {
+  border-style: dotted;
+  color: var(--paper-muted);
+  cursor: not-allowed;
 }
 
 .input[aria-invalid='true'],
@@ -399,8 +444,8 @@
   align-items: center;
   gap: 6px;
   padding: 2px var(--s1);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
   font-size: var(--fs-xs);
   line-height: 1.5;
   color: var(--muted);
@@ -501,15 +546,16 @@
 .segmented {
   display: inline-flex;
   padding: 2px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--r-sm);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .segmented-option {
   min-height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 2px;
   background: transparent;
   color: var(--muted);
   font-size: var(--fs-xs);
@@ -524,8 +570,99 @@
   color: var(--text);
 }
 
+/* The chosen option is pressed in: inverted, like a selected Mac menu item. */
 .segmented-option[aria-pressed='true'] {
-  background: var(--surface-raised);
-  color: var(--text);
+  background: var(--ink);
+  color: var(--bg);
 }
 
+/* Checkboxes and radios: a square box with an X (classic Mac), a round radio with a dot; sunken like fields. */
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.check input {
+  appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: inset 2px 2px 0 var(--field-shade);
+  cursor: pointer;
+}
+
+.check input[type='radio'] {
+  border-radius: 50%;
+}
+
+.check input[type='checkbox']:checked {
+  box-shadow: none;
+  background:
+    linear-gradient(45deg, transparent 41%, var(--ink) 41% 59%, transparent 59%),
+    linear-gradient(-45deg, transparent 41%, var(--ink) 41% 59%, transparent 59%),
+    var(--bg);
+}
+
+.check input[type='radio']:checked {
+  box-shadow: none;
+  background: radial-gradient(circle closest-side, var(--ink) 55%, var(--bg) 62%);
+}
+
+.check input:disabled {
+  border-style: dotted;
+  cursor: not-allowed;
+}
+
+/* On/off switches: a squared slider with a square knob, in an ink frame. */
+
+.mini-switch {
+  --sw-track: var(--bg);
+  --sw-border: var(--ink);
+  --sw-knob: var(--ink);
+  appearance: none;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--sw-border);
+  border-radius: 2px;
+  background-color: var(--sw-track);
+  background-image: linear-gradient(var(--sw-knob), var(--sw-knob));
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+  background-position: 3px 50%;
+  box-shadow: inset 2px 2px 0 var(--field-shade);
+  cursor: pointer;
+  transition:
+    background-position var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+.mini-switch:checked {
+  --sw-track: var(--accent);
+  --sw-knob: var(--on-accent);
+  background-position: calc(100% - 3px) 50%;
+  box-shadow: none;
+}
+
+.mini-switch:disabled {
+  border-style: dotted;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .mini-switch,
+  .check input {
+    appearance: auto;
+    width: 20px;
+    height: 20px;
+  }
+}

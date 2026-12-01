@@ -120,12 +120,113 @@ export function PdfView({
   );
 }
 
+/*
+  Text selection across pdf.js text layers, after pdf.js's own TextLayerBuilder (web/pdf_viewer.mjs). Each layer
+  ends with an .endOfContent div; while a selection is in a layer it stretches over the whole layer (CSS), so a drag
+  across the gaps between lines stays put instead of snapping to text elsewhere in DOM order.
+*/
+const textLayers = new Map<HTMLElement, HTMLElement>();
+let selectionWatch: AbortController | null = null;
+
+function resetTextLayer(end: HTMLElement, layer: HTMLElement) {
+  layer.append(end);
+  end.style.width = '';
+  end.style.height = '';
+  end.style.userSelect = '';
+  layer.classList.remove('selecting');
+}
+
+/** Firefox and Chromium 148+ select across absolutely placed text well; older Chromium and Safari need endOfContent moved next to the selection's end. */
+function selectsWell() {
+  if (/Firefox\//.test(navigator.userAgent)) return true;
+  const brands = (navigator as Navigator & { userAgentData?: { brands: { brand: string; version: string }[] } }).userAgentData?.brands;
+  const version = brands ? brands.find((b) => b.brand === 'Chromium')?.version : /\bChrome\/(\d+)\b/.exec(navigator.userAgent)?.[1];
+  return !!version && parseInt(version, 10) >= 148;
+}
+
+function watchSelection() {
+  if (selectionWatch) return;
+  selectionWatch = new AbortController();
+  const { signal } = selectionWatch;
+  const resetAll = () => textLayers.forEach(resetTextLayer);
+  const modern = selectsWell();
+  let pointerDown = false;
+  let prevRange: Range | null = null;
+  document.addEventListener('pointerdown', () => (pointerDown = true), { signal });
+  document.addEventListener(
+    'pointerup',
+    () => {
+      pointerDown = false;
+      resetAll();
+    },
+    { signal },
+  );
+  window.addEventListener(
+    'blur',
+    () => {
+      pointerDown = false;
+      resetAll();
+    },
+    { signal },
+  );
+  document.addEventListener('keyup', () => !pointerDown && resetAll(), { signal });
+  document.addEventListener(
+    'selectionchange',
+    () => {
+      const sel = document.getSelection();
+      if (!sel || sel.rangeCount === 0) return resetAll();
+      const active = new Set<HTMLElement>();
+      for (let i = 0; i < sel.rangeCount; i++) {
+        const range = sel.getRangeAt(i);
+        for (const layer of textLayers.keys()) if (range.intersectsNode(layer)) active.add(layer);
+      }
+      for (const [layer, end] of textLayers) {
+        if (active.has(layer)) layer.classList.add('selecting');
+        else resetTextLayer(end, layer);
+      }
+      if (modern) return;
+
+      const range = sel.getRangeAt(0);
+      const modifyStart =
+        !!prevRange &&
+        (range.compareBoundaryPoints(Range.END_TO_END, prevRange) === 0 || range.compareBoundaryPoints(Range.START_TO_END, prevRange) === 0);
+      let anchor: Node | null = modifyStart ? range.startContainer : range.endContainer;
+      if (anchor.nodeType === Node.TEXT_NODE) anchor = anchor.parentNode;
+      if (anchor && !modifyStart && range.endOffset === 0) {
+        do {
+          while (anchor && !anchor.previousSibling) anchor = anchor.parentNode;
+          anchor = anchor?.previousSibling ?? null;
+        } while (anchor && !anchor.childNodes.length);
+      }
+      const layer = anchor?.parentElement?.closest<HTMLElement>('.textLayer');
+      const end = layer && textLayers.get(layer);
+      if (anchor && end) {
+        end.style.userSelect = 'text';
+        anchor.parentElement!.insertBefore(end, modifyStart ? anchor : anchor.nextSibling);
+      }
+      prevRange = range.cloneRange();
+    },
+    { signal },
+  );
+}
+
+function unwatchTextLayer(layer: HTMLElement) {
+  textLayers.delete(layer);
+  if (textLayers.size === 0) {
+    selectionWatch?.abort();
+    selectionWatch = null;
+  }
+}
+
 function PdfPage({ lib, doc, n, zoom }: { lib: PdfModule; doc: PdfDoc; n: number; zoom: number }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [base, setBase] = useState<{ w: number; h: number } | null>(null);
-  const [visible, setVisible] = useState(n <= 2);
+  /** Near the screen: the canvas is drawn. Far away it is emptied to free its memory, and redrawn on return. */
+  const [near, setNear] = useState(n <= 2);
+  /** Once seen, the text layer stays, so a selection can run across pages. */
+  const [seen, setSeen] = useState(n <= 2);
 
   useEffect(() => {
     doc.getPage(n).then((p) => {
@@ -134,26 +235,46 @@ function PdfPage({ lib, doc, n, zoom }: { lib: PdfModule; doc: PdfDoc; n: number
     });
   }, [doc, n]);
 
-  // Only draw pages near the screen.
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setVisible(true), { rootMargin: '800px 0px' });
+    const io = new IntersectionObserver(
+      ([e]) => {
+        setNear(e.isIntersecting);
+        if (e.isIntersecting) setSeen(true);
+      },
+      // The pages scroll inside the studio pane, so the margin only pre-draws when that pane is the root.
+      { root: el.closest('.studio-doc'), rootMargin: '1200px 0px' },
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
 
   useEffect(() => {
-    if (!visible || !base) return;
+    const layer = textRef.current;
+    if (!layer) return;
+    const start = () => layer.classList.add('selecting');
+    layer.addEventListener('mousedown', start);
+    return () => {
+      layer.removeEventListener('mousedown', start);
+      unwatchTextLayer(layer);
+    };
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !base) return;
+    if (!near) {
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
     let cancelled = false;
     let renderTask: { cancel: () => void } | null = null;
-    let textLayer: { cancel: () => void } | null = null;
     doc.getPage(n).then((page) => {
-      if (cancelled || !canvasRef.current || !textRef.current) return;
-      const scale = zoom * CSS_UNITS;
+      if (cancelled) return;
       const dpr = window.devicePixelRatio || 1;
-      const vp = page.getViewport({ scale });
-      const canvas = canvasRef.current;
+      const vp = page.getViewport({ scale: zoom * CSS_UNITS });
       canvas.width = Math.floor(vp.width * dpr);
       canvas.height = Math.floor(vp.height * dpr);
       const task = page.render({
@@ -164,20 +285,45 @@ function PdfPage({ lib, doc, n, zoom }: { lib: PdfModule; doc: PdfDoc; n: number
       });
       renderTask = task;
       task.promise.catch(() => {});
-      const container = textRef.current;
-      container.replaceChildren();
-      container.style.setProperty('--total-scale-factor', String(scale));
-      container.style.setProperty('--scale-factor', String(scale));
-      const tl = new lib.TextLayer({ textContentSource: page.streamTextContent(), container, viewport: vp });
-      textLayer = tl;
-      tl.render().catch(() => {});
     });
     return () => {
       cancelled = true;
       renderTask?.cancel();
+    };
+  }, [near, base, zoom, doc, n]);
+
+  useEffect(() => {
+    if (!seen || !base) return;
+    let cancelled = false;
+    let textLayer: { cancel: () => void } | null = null;
+    doc.getPage(n).then((page) => {
+      const container = textRef.current;
+      if (cancelled || !container) return;
+      const scale = zoom * CSS_UNITS;
+      const vp = page.getViewport({ scale });
+      unwatchTextLayer(container);
+      container.replaceChildren();
+      container.style.setProperty('--total-scale-factor', String(scale));
+      container.style.setProperty('--scale-factor', String(scale));
+      // Marked content keeps tagged PDFs' text in reading order. pdf.js's normalization stays on so the text sent to a card has no ligature glyphs.
+      const tl = new lib.TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true }), container, viewport: vp });
+      textLayer = tl;
+      tl.render()
+        .then(() => {
+          if (cancelled) return;
+          const end = document.createElement('div');
+          end.className = 'endOfContent';
+          container.append(end);
+          textLayers.set(container, end);
+          watchSelection();
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
       textLayer?.cancel();
     };
-  }, [visible, base, zoom, doc, n, lib]);
+  }, [seen, base, zoom, doc, n, lib]);
 
   const scale = zoom * CSS_UNITS;
   return (
@@ -246,7 +392,24 @@ export function DocxView({
         </div>
       )}
       {status === 'error' && <ViewError>This Word file couldn’t be shown. It may be damaged, or an older .doc saved with a .docx name.</ViewError>}
-      <div className="docx-view" ref={rootRef} style={{ zoom }} />
+      <div
+        className="docx-view"
+        ref={rootRef}
+        style={{ zoom }}
+        onClick={(e) => {
+          // Links in the document must not navigate this tab (an empty href reloads it and loses the open files).
+          const link = (e.target as Element).closest('a');
+          if (!link) return;
+          const href = link.getAttribute('href') ?? '';
+          if (/^(https?:|mailto:)/i.test(href)) {
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            return;
+          }
+          e.preventDefault();
+          if (href.startsWith('#') && href.length > 1) rootRef.current?.querySelector(`[id="${CSS.escape(href.slice(1))}"]`)?.scrollIntoView();
+        }}
+      />
     </>
   );
 }

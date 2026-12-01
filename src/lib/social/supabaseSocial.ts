@@ -3,7 +3,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SocialApi } from './api';
 import {
   SocialError,
+  toAccessory,
+  type CircleBoard,
+  type CircleDeck,
+  toCircleColor,
+  toCircleMascot,
   type CircleDetail,
+  type CircleStyle,
   type CircleMember,
   type CircleSummary,
   type DeckShare,
@@ -61,7 +67,8 @@ async function call<T>(run: () => PromiseLike<Result<T>>): Promise<T> {
   return result.data as T;
 }
 
-export const PROFILE_COLUMNS = 'display_name, username, searchable, friend_code, show_streak, show_level, show_accuracy, show_weekly_cards';
+export const PROFILE_COLUMNS = 'display_name, username, searchable, friend_code, show_streak, show_level, show_accuracy, show_weekly_cards, accessory';
+export const CIRCLE_COLUMNS = 'id, name, color, mascot';
 export const SHARE_COLUMNS = 'id, deck_id, title, token, created_at, revoked_at';
 
 type Row = Record<string, unknown>;
@@ -89,6 +96,7 @@ export const toFriend = (r: Row): FriendRow => ({
   direction: r.direction === 'incoming' || r.direction === 'outgoing' ? r.direction : null,
   displayName: text(r.display_name),
   username: textOrNull(r.username),
+  accessory: toAccessory(r.accessory),
   ...stats(r),
 });
 
@@ -96,6 +104,7 @@ const toMember = (r: Row): CircleMember => ({
   memberId: text(r.member_id),
   displayName: text(r.display_name),
   username: textOrNull(r.username),
+  accessory: toAccessory(r.accessory),
   role: r.role === 'owner' ? 'owner' : 'member',
   isMe: r.is_me === true,
   ...stats(r),
@@ -110,6 +119,15 @@ const toShare = (r: Row): DeckShare => ({
   revokedAt: textOrNull(r.revoked_at),
 });
 
+function toSharedDeck(r: Row): SharedDeck {
+  const deck = (r.deck ?? {}) as Row;
+  return {
+    deck: { name: text(deck.name), description: text(deck.description) },
+    subDecks: Array.isArray(r.subDecks) ? (r.subDecks as Row[]).map((s) => ({ key: text(s.key), name: text(s.name), description: text(s.description) })) : [],
+    cards: Array.isArray(r.cards) ? (r.cards as SharedDeck['cards']) : [],
+  };
+}
+
 const PATCH_COLUMNS: Record<keyof ProfilePatch, string> = {
   username: 'username',
   searchable: 'searchable',
@@ -117,6 +135,7 @@ const PATCH_COLUMNS: Record<keyof ProfilePatch, string> = {
   showLevel: 'show_level',
   showAccuracy: 'show_accuracy',
   showWeeklyCards: 'show_weekly_cards',
+  accessory: 'accessory',
 };
 
 export class SupabaseSocial implements SocialApi {
@@ -140,6 +159,7 @@ export class SupabaseSocial implements SocialApi {
       showLevel: r?.show_level !== false,
       showAccuracy: r?.show_accuracy !== false,
       showWeeklyCards: r?.show_weekly_cards === true,
+      accessory: toAccessory(r?.accessory),
     };
   }
 
@@ -194,12 +214,16 @@ export class SupabaseSocial implements SocialApi {
   }
 
   async listCircles(): Promise<CircleSummary[]> {
-    const rows = await call<Row[]>(() => this.client.from('circles').select('id, name').order('name') as unknown as PromiseLike<Result<Row[]>>);
-    return (rows ?? []).map((r) => ({ id: text(r.id), name: text(r.name) }));
+    const rows = await call<Row[]>(() => this.client.from('circles').select(CIRCLE_COLUMNS).order('name') as unknown as PromiseLike<Result<Row[]>>);
+    return (rows ?? []).map((r) => ({ id: text(r.id), name: text(r.name), color: toCircleColor(r.color), mascot: toCircleMascot(r.mascot) }));
   }
 
-  createCircle(name: string): Promise<string> {
-    return this.rpc<string>('create_circle', { p_name: name });
+  createCircle(name: string, style?: CircleStyle): Promise<string> {
+    return this.rpc<string>('create_circle', style ? { p_name: name, p_color: style.color, p_mascot: style.mascot } : { p_name: name });
+  }
+
+  async updateCircle(circleId: string, name: string, style: CircleStyle): Promise<void> {
+    await this.rpc('update_circle', { p_circle_id: circleId, p_name: name, p_color: style.color, p_mascot: style.mascot });
   }
 
   async getCircle(circleId: string): Promise<CircleDetail> {
@@ -207,10 +231,43 @@ export class SupabaseSocial implements SocialApi {
     return {
       id: text(r.id),
       name: text(r.name),
+      color: toCircleColor(r.color),
+      mascot: toCircleMascot(r.mascot),
       isOwner: r.is_owner === true,
       inviteToken: textOrNull(r.invite_token),
       members: Array.isArray(r.members) ? (r.members as Row[]).map(toMember) : [],
     };
+  }
+
+  async getCircleBoard(circleId: string, today: string): Promise<CircleBoard> {
+    const r = (await this.rpc<Row>('get_circle_board', { p_circle_id: circleId, p_today: today })) ?? {};
+    const weekCards: Record<string, number | null> = {};
+    for (const w of Array.isArray(r.weeks) ? (r.weeks as Row[]) : []) weekCards[text(w.member_id)] = num(w.week_cards);
+    return { streak: num(r.streak) ?? 0, studiedToday: num(r.studied_today) ?? 0, weekCards };
+  }
+
+  async listCircleDecks(circleId: string): Promise<CircleDeck[]> {
+    const rows = await this.rpc<Row[]>('list_circle_decks', { p_circle_id: circleId });
+    return (Array.isArray(rows) ? rows : []).map((r) => ({
+      id: text(r.id),
+      title: text(r.title),
+      cardCount: num(r.card_count) ?? 0,
+      sharedBy: text(r.shared_by),
+      isMine: r.is_mine === true,
+      canRemove: r.can_remove === true,
+    }));
+  }
+
+  shareDeckToCircle(circleId: string, deckId: string): Promise<string> {
+    return this.rpc<string>('share_deck_to_circle', { p_circle_id: circleId, p_deck_id: deckId });
+  }
+
+  async unshareCircleDeck(circleDeckId: string): Promise<void> {
+    await this.rpc('unshare_circle_deck', { p_circle_deck_id: circleDeckId });
+  }
+
+  async getCircleDeck(circleDeckId: string): Promise<SharedDeck> {
+    return toSharedDeck((await this.rpc<Row>('get_circle_deck', { p_circle_deck_id: circleDeckId })) ?? {});
   }
 
   rotateCircleInvite(circleId: string): Promise<string> {
@@ -250,13 +307,7 @@ export class SupabaseSocial implements SocialApi {
   }
 
   async getSharedDeck(token: string): Promise<SharedDeck> {
-    const r = (await this.rpc<Row>('get_shared_deck', { p_token: token })) ?? {};
-    const deck = (r.deck ?? {}) as Row;
-    return {
-      deck: { name: text(deck.name), description: text(deck.description) },
-      subDecks: Array.isArray(r.subDecks) ? (r.subDecks as Row[]).map((s) => ({ key: text(s.key), name: text(s.name), description: text(s.description) })) : [],
-      cards: Array.isArray(r.cards) ? (r.cards as SharedDeck['cards']) : [],
-    };
+    return toSharedDeck((await this.rpc<Row>('get_shared_deck', { p_token: token })) ?? {});
   }
 
   async submitReport(report: ReportInput): Promise<void> {

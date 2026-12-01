@@ -68,13 +68,10 @@ export function Decks() {
               <button
                 type="button"
                 className="btn"
-                onClick={() => {
-                  const deck = addSampleDeck();
-                  navigate(`/decks/${deck.id}`);
-                }}
+                onClick={() => void addSampleDeck().then((deck) => navigate(`/decks/${deck.id}/study`))}
               >
                 <BookOpen size={16} aria-hidden="true" />
-                Try a sample deck
+                Try the tutorial deck
               </button>
               <button type="button" className="btn" onClick={() => setImporting(true)}>
                 <Upload size={16} aria-hidden="true" />
@@ -83,8 +80,8 @@ export function Decks() {
             </>
           }
         >
-          A deck is a set of cards on one subject, like a chapter or an exam. Start one from scratch, or open a
-          sample deck of literary terms to see how studying works.
+          A deck is a set of cards on one subject, like a chapter or an exam. Start one from scratch, or try the
+          chemistry tutorial deck, where Capi shows you how each kind of card works.
         </EmptyState>
       ) : (
         <section className="section" aria-labelledby="deck-list-heading">

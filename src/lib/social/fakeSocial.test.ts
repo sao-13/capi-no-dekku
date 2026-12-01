@@ -62,8 +62,21 @@ describe('profiles', () => {
       showLevel: true,
       showAccuracy: true,
       showWeeklyCards: false,
+      accessory: 'none',
     });
     expect(await codeOf(b)).not.toBe(p.friendCode);
+  });
+
+  it('keeps a known accessory and shows it to friends and circle members', async () => {
+    const { a, b } = setup();
+    expect(await failure(a.updateMyProfile({ accessory: 'cape' as never }))).toEqual({ kind: 'invalid', code: '23514' });
+    await a.updateMyProfile({ accessory: 'tophat' });
+    expect((await a.getMyProfile()).accessory).toBe('tophat');
+    await befriend(b, a);
+    expect((await b.listFriends())[0].accessory).toBe('tophat');
+    const id = await a.createCircle('Hats');
+    await b.joinCircle((await a.getCircle(id)).inviteToken!);
+    expect((await b.getCircle(id)).members.map((m) => m.accessory)).toEqual(['tophat', 'none']);
   });
 
   it('defaults the name to Learner', async () => {
@@ -231,8 +244,8 @@ describe('circles', () => {
     ]);
     const bea = (await a.getCircle(id)).members[1];
     expect(bea).toMatchObject({ currentStreak: 1, accuracy30d: 1, cards7d: null });
-    expect(await a.listCircles()).toEqual([{ id, name: 'Study group 3' }]);
-    expect(await b.listCircles()).toEqual([{ id, name: 'Study group 3' }]);
+    expect(await a.listCircles()).toEqual([{ id, name: 'Study group 3', color: 'rust', mascot: 'plain' }]);
+    expect(await b.listCircles()).toEqual([{ id, name: 'Study group 3', color: 'rust', mascot: 'plain' }]);
     expect(await c.listCircles()).toEqual([]);
   });
 
@@ -290,6 +303,144 @@ describe('circles', () => {
     await b.leaveCircle(id);
     expect(await b.listCircles()).toEqual([]);
     expect(await failure(b.getCircle(id))).toMatchObject({ kind: 'not_found' });
+  });
+});
+
+describe('circle colour and look', () => {
+  it('stores them on create, checks them, and lets only the owner edit', async () => {
+    const { a, b, c } = setup();
+    const id = await a.createCircle('Owls', { color: 'navy', mascot: 'sleepy' });
+    expect(await failure(a.createCircle('Bad', { color: 'purple' as never, mascot: 'plain' }))).toMatchObject({ kind: 'invalid' });
+    expect(await failure(a.createCircle('Bad', { color: 'tan', mascot: 'party' as never }))).toMatchObject({ kind: 'invalid' });
+    await b.joinCircle((await a.getCircle(id)).inviteToken!);
+    expect(await b.getCircle(id)).toMatchObject({ color: 'navy', mascot: 'sleepy' });
+    expect(await failure(b.updateCircle(id, 'Mine now', { color: 'tan', mascot: 'plain' }))).toMatchObject({ kind: 'not_found' });
+    expect(await failure(c.updateCircle(id, 'Mine now', { color: 'tan', mascot: 'plain' }))).toMatchObject({ kind: 'not_found' });
+    expect(await failure(a.updateCircle(id, 'Shit club', { color: 'tan', mascot: 'plain' }))).toMatchObject({ kind: 'invalid' });
+    await a.updateCircle(id, '  Early birds ', { color: 'peach', mascot: 'flower' });
+    expect(await b.listCircles()).toEqual([{ id, name: 'Early birds', color: 'peach', mascot: 'flower' }]);
+  });
+
+  it('reads circles saved before colours as no colour and the plain look', async () => {
+    const { server, a } = setup();
+    const id = await a.createCircle('Old');
+    const state = (server as unknown as { state: { circles: Record<string, unknown>[] } }).state;
+    for (const circle of state.circles) {
+      delete circle.color;
+      delete circle.mascot;
+    }
+    expect(await a.listCircles()).toEqual([{ id, name: 'Old', color: null, mascot: 'plain' }]);
+  });
+});
+
+describe('circle board', () => {
+  it('counts a day when anyone studied, keeps hidden numbers null and still counts them', async () => {
+    const { remote, a, b, c } = setup();
+    const day = (n: number) => new Date(remote.clock.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const today = day(0);
+    const id = await a.createCircle('Board');
+    await b.joinCircle((await a.getCircle(id)).inviteToken!);
+    // Days before the circle was made (beyond one day of slack) don't count.
+    await remote.as(A).claimGuestHistory(DEVICE, [
+      { day: day(5), cards_reviewed: 3, correct: 3, quizzes: 0 },
+      { day: day(1), cards_reviewed: 4, correct: 4, quizzes: 0 },
+    ]);
+    await remote.as(B).pushDailyStats(DEVICE, [{ day: today, cards_reviewed: 6, correct: 5, quizzes: 0 }]);
+
+    const board = await a.getCircleBoard(id, today);
+    const [ana, bea] = (await a.getCircle(id)).members;
+    expect(board.streak).toBe(2);
+    expect(board.studiedToday).toBe(1);
+    expect(board.weekCards[bea.memberId]).toBeNull();
+    expect(typeof board.weekCards[ana.memberId]).toBe('number');
+
+    await b.updateMyProfile({ showWeeklyCards: true });
+    expect((await a.getCircleBoard(id, today)).weekCards[bea.memberId]).toBe(6);
+    // A far-off date falls back to the server's day; non-members can't read the board.
+    expect((await a.getCircleBoard(id, '2000-01-01')).studiedToday).toBe(1);
+    expect(await failure(c.getCircleBoard(id, today))).toMatchObject({ kind: 'not_found' });
+
+    // Today not studied yet doesn't break it; a missed day does.
+    remote.clock.advance(86_400_000);
+    expect((await a.getCircleBoard(id, day(0))).streak).toBe(2);
+    remote.clock.advance(86_400_000);
+    expect((await a.getCircleBoard(id, day(0))).streak).toBe(0);
+  });
+
+  it('resets the week on Monday', async () => {
+    // 2026-11-19 is a Thursday; the next Monday is 2026-11-23.
+    const { remote, a } = setup();
+    const id = await a.createCircle('Week');
+    await remote.as(A).pushDailyStats(DEVICE, [
+      { day: '2026-11-16', cards_reviewed: 5, correct: 5, quizzes: 0 },
+      { day: '2026-11-19', cards_reviewed: 2, correct: 2, quizzes: 0 },
+    ]);
+    const me = (await a.getCircle(id)).members[0].memberId;
+    expect((await a.getCircleBoard(id, '2026-11-19')).weekCards[me]).toBe(7);
+    remote.clock.advance(4 * 86_400_000);
+    expect((await a.getCircleBoard(id, '2026-11-23')).weekCards[me]).toBe(0);
+  });
+});
+
+describe('circle decks', () => {
+  const DECK = 'aaaaaaaa-0000-4000-8000-000000000101';
+  const SUB = 'aaaaaaaa-0000-4000-8000-000000000102';
+
+  async function circleWithDeck() {
+    const t = setup();
+    const at = t.remote.clock.now();
+    await t.remote.as(B).push({
+      decks: [deckRow(DECK, 'Bio', at), deckRow(SUB, 'Cells', at + 1, DECK)],
+      cards: [
+        cardRow('cccccccc-0000-4000-8000-000000000001', DECK, 'Q1', at),
+        cardRow('cccccccc-0000-4000-8000-000000000002', SUB, 'Q2', at + 1),
+        cardRow('cccccccc-0000-4000-8000-000000000003', DECK, 'Img', at + 2, { type: 'occlusion' }),
+      ],
+      progress: [],
+    });
+    const id = await t.a.createCircle('Group');
+    const token = (await t.a.getCircle(id)).inviteToken!;
+    await t.b.joinCircle(token);
+    return { ...t, id, token };
+  }
+
+  it('any member shares a top-level deck once; others see it and get the share payload', async () => {
+    const { a, b, c, id } = await circleWithDeck();
+    expect(await failure(b.shareDeckToCircle(id, SUB))).toMatchObject({ kind: 'not_found' });
+    expect(await failure(a.shareDeckToCircle(id, DECK))).toMatchObject({ kind: 'not_found' });
+    const cd = await b.shareDeckToCircle(id, DECK);
+    expect(await b.shareDeckToCircle(id, DECK)).toBe(cd);
+    expect(await a.listCircleDecks(id)).toEqual([{ id: cd, title: 'Bio', cardCount: 2, sharedBy: 'Bea', isMine: false, canRemove: true }]);
+    expect(await b.listCircleDecks(id)).toEqual([{ id: cd, title: 'Bio', cardCount: 2, sharedBy: 'Bea', isMine: true, canRemove: true }]);
+    const payload = await a.getCircleDeck(cd);
+    expect(payload.deck.name).toBe('Bio');
+    expect(payload.subDecks).toEqual([{ key: 's1', name: 'Cells', description: '' }]);
+    expect(payload.cards.map((x) => x.front)).toEqual(['Q1', 'Q2']);
+    expect(await failure(c.getCircleDeck(cd))).toMatchObject({ kind: 'not_found' });
+    expect(await failure(c.listCircleDecks(id))).toMatchObject({ kind: 'not_found' });
+    expect(await failure(c.unshareCircleDeck(cd))).toMatchObject({ kind: 'not_found' });
+  });
+
+  it('only the sharer or the owner takes a deck off, and leaving takes it along', async () => {
+    const { server, a, b, id, token } = await circleWithDeck();
+    const d = server.as(user(9));
+    await d.joinCircle(token);
+    const cd = await b.shareDeckToCircle(id, DECK);
+    expect((await d.listCircleDecks(id))[0].canRemove).toBe(false);
+    expect(await failure(d.unshareCircleDeck(cd))).toMatchObject({ kind: 'not_found' });
+    await a.unshareCircleDeck(cd);
+    expect(await a.listCircleDecks(id)).toEqual([]);
+    await b.shareDeckToCircle(id, DECK);
+    await b.leaveCircle(id);
+    expect(await a.listCircleDecks(id)).toEqual([]);
+  });
+
+  it('reports a deck someone else shared', async () => {
+    const { server, a, b, id } = await circleWithDeck();
+    const cd = await b.shareDeckToCircle(id, DECK);
+    expect(await failure(b.submitReport({ kind: 'circle_deck', ref: cd, reason: 'spam' }))).toMatchObject({ kind: 'not_found' });
+    await a.submitReport({ kind: 'circle_deck', ref: cd, reason: 'spam' });
+    expect(server.reports.map((r) => [r.kind, r.ref, r.targetUserId])).toEqual([['circle_deck', cd, B]]);
   });
 });
 

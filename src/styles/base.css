@@ -80,10 +80,10 @@ svg {
   outline: none;
 }
 
+/* Windows-style dotted focus ring, in ink so it shows in every theme (coloured cards set --focus-ink). */
 :focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px dotted var(--focus-ink);
   outline-offset: 2px;
-  border-radius: var(--r-sm);
 }
 
 ::selection {

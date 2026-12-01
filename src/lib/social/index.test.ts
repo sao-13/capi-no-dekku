@@ -153,6 +153,13 @@ describe('refresh and cache', () => {
     expect(made).toEqual([A, A, B]);
   });
 
+  it('reads an older cache without accessories as none', async () => {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ v: 1, userId: A, savedAt: 1, profile: { displayName: 'Ana', friendCode: 'ABCD2345' }, friends: [{ displayName: 'Bea', status: 'accepted' }] }));
+    const social = await socialFor(signedIn(A));
+    expect(social.getSocialState().profile?.accessory).toBe('none');
+    expect(social.getSocialState().friends[0].accessory).toBe('none');
+  });
+
   it('tolerates a broken cache', async () => {
     localStorage.setItem(CACHE_KEY, '{not json');
     const social = await socialFor(signedIn(A));
@@ -249,7 +256,7 @@ describe('actions', () => {
     const social = await socialFor(signedIn(A));
     const joined = await social.joinCircle(token);
     expect(joined).toMatchObject({ ok: true, id, value: { name: 'Night owls' } });
-    expect(social.getSocialState().circles).toEqual([{ id, name: 'Night owls' }]);
+    expect(social.getSocialState().circles).toEqual([{ id, name: 'Night owls', color: 'rust', mascot: 'plain' }]);
     expect(await social.joinCircle('f'.repeat(64))).toMatchObject({ ok: false, message: 'This invite link doesn’t work. Ask for a new one.' });
   });
 });

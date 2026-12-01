@@ -20,15 +20,16 @@ Many learners are under 18. Collect the least that makes the feature work.
 - RLS is enabled on **every** table in `public` and `private` (`private.blocked_words`, `private.friend_request_log`), including join and log tables. A table without RLS fails review.
 - Policies target `to authenticated` and compare against `(select auth.uid())`. Nothing is granted to `anon`.
 - Users read and write only their own rows (`user_id = (select auth.uid())`), with `with check` on insert and update.
-- Social tables (`friendships`, `circles`, `circle_members`, `deck_shares`, `reports`, `daily_stats`, `guest_claims`) have **no** direct insert/update/delete privileges for clients. All writes go through RPC functions.
+- Social tables (`friendships`, `circles`, `circle_members`, `circle_decks`, `deck_shares`, `reports`, `daily_stats`, `guest_claims`) have **no** direct insert/update/delete privileges for clients. All writes go through RPC functions.
 - `profiles`: users select their own row and update only the preference columns (column-level grants). The row is created by a trigger.
 - Cross-table ownership is enforced with composite foreign keys (`(deck_id, user_id) -> decks(id, user_id)`), so nobody can attach rows to someone else's deck.
 - Supabase grants new `public` tables and functions to `anon` and `authenticated` by default, and Postgres grants function execute to `PUBLIC`. Every migration therefore revokes all from `public, anon, authenticated` first and then grants back exactly what is listed in `docs/DATABASE.md` ("What clients can read and write directly"). Server-owned columns are protected by column-level grants, not only by triggers.
-- Column-level select grants hide other users' UUIDs even where RLS lets a row through: `friendships` exposes only `id, status, created_at, updated_at`; `circles` only `id, name, created_at, updated_at` (no `owner_id`, no `invite_token`); `reports` everything but `target_user_id`.
+- Column-level select grants hide other users' UUIDs even where RLS lets a row through: `friendships` exposes only `id, status, created_at, updated_at`; `circles` only `id, name, color, mascot, created_at, updated_at` (no `owner_id`, no `invite_token`); `reports` everything but `target_user_id`.
 - Deletes are soft (`deleted_at`). Clients get no `delete` or `truncate` privilege on any table; account deletion cascades from `auth.users`. The only hard deletes happen inside RPCs, each removing a row that is not user content:
   - `respond_friend_request(id, false)` deletes a **pending** friendship row (declining a request).
   - `remove_friend(id)` deletes an **accepted** friendship row (either party may later send a new request).
   - `leave_circle` and `remove_circle_member` delete a membership row; `leave_circle` by an owner who is the last member deletes the circle.
+  - `unshare_circle_deck` deletes a `circle_decks` link row (the deck and any copies stay), and the `circle_members` delete trigger removes the leaving member's link rows in that circle.
   - `send_friend_request` deletes the caller's own `private.friend_request_log` rows older than 24 hours (rate-limit bookkeeping).
   - Blocked friendship rows are never deleted (there is no unblock yet), so a block can't be lifted by the blocked person.
 
@@ -85,6 +86,7 @@ Server values (enforced by CHECK constraints and RPCs):
 - Cache: `margin:social:cache` keeps the own profile (with the own friend code) and the accepted friends and pending requests, with their names and allowed stats, in this browser until sign-out or a switch to another account (then it is removed). No blocked rows, circle members, share links or other tokens. It is shown read-only while offline.
 - Link tokens in URLs: share links (`/share/<token>`) and circle invites (`/friends?join=<token>`) carry the token in the address, so it ends up in browser history and wherever the link is pasted. Anyone signed in who has a link can use it until it is revoked (share) or renewed (circle). Tokens never go into document titles, toasts or logs; `/share/:token` is titled "Shared deck", and `?add=`/`?join=` are removed from the address once read.
 - A guest who opens an invite or share link gets it kept in `margin:social:pending` for 24 hours, so it survives the magic-link sign-in. It is never applied automatically: the signed-in Friends page asks first.
+- Circle board (`get_circle_board`): a member's weekly cards are null unless their `show_weekly_cards` is on (the caller always sees their own). Everyone still counts toward the circle streak and "N of M studied today", which are counts only; no total is returned, so hidden numbers can't be found by subtraction. In a very small circle the today count can still hint whether a hidden member studied today; that is the accepted trade-off. Circle decks are readable by members only, through RPCs, and copying one uses the same checked import as a share link.
 - A shared deck becomes the receiver's own copy with fresh ids, checked by step 3's backup rules (`parseBackup`) before import. Shared text renders through the markup renderer, never as HTML. Share content is live until revoked: later edits by the owner show to anyone who opens the link.
 
 ## Client

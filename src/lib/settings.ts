@@ -30,7 +30,7 @@ export interface Settings {
 export const SETTINGS_KEY = 'margin:settings';
 const CUSTOM_WALLPAPER_ID = 'wallpaper:custom';
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'light', font: 'storybook', wallpaper: 'cottage', sharpCustom: true, panelOpacity: 50, doodles: true, ding: true, capi: true, noFluff: false };
+export const DEFAULT_SETTINGS: Settings = { theme: 'light', font: 'storybook', wallpaper: 'autumn', sharpCustom: true, panelOpacity: 0, doodles: true, ding: true, capi: true, noFluff: false };
 
 export const WALLPAPERS: { id: Exclude<WallpaperPref, 'none' | 'custom'>; label: string; note: string }[] = [
   { id: 'cottage', label: 'Cottage meadow', note: 'A red roof and a path through warm afternoon grass' },

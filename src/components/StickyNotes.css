@@ -80,7 +80,7 @@
 
 /* The usual accent ring is too faint on the blue bar. */
 .sticky-close:focus-visible {
-  outline: 2px solid var(--note-bar-ink);
+  outline: 2px dotted var(--note-bar-ink);
   outline-offset: 2px;
   border-radius: 0;
 }

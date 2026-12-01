@@ -1,0 +1,74 @@
+.pomo-clock {
+  display: block;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 3px 0 rgb(0 0 0 / 0.18));
+  overflow: visible;
+}
+
+.pomo-clock-hand {
+  transform-box: view-box;
+  transform-origin: 12px 14.5px;
+  transition: transform 200ms var(--ease);
+}
+
+.pomo-clock-rings {
+  opacity: 0;
+}
+
+.pomo-clock.is-ringing .pomo-clock-body {
+  transform-box: view-box;
+  transform-origin: 12px 24px;
+  animation: pomo-clock-shake 520ms linear;
+}
+
+.pomo-clock.is-ringing .pomo-clock-rings {
+  animation: pomo-clock-rings 520ms steps(2, end);
+}
+
+@keyframes pomo-clock-shake {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  12%,
+  36%,
+  60%,
+  84% {
+    transform: rotate(-4deg);
+  }
+  24%,
+  48%,
+  72% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes pomo-clock-rings {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pomo-clock-hand {
+    transition: none;
+  }
+
+  .pomo-clock.is-ringing .pomo-clock-body {
+    animation: none;
+  }
+
+  .pomo-clock.is-ringing .pomo-clock-rings {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+:root[data-fluff='off'] .pomo-clock-wrap {
+  display: none;
+}

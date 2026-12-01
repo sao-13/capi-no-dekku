@@ -72,6 +72,13 @@ body.is-resizing {
   font-size: var(--fs-lg);
 }
 
+/* Phones have no sidebar to show. */
+@media (max-width: 860px) {
+  .studio-sidebar-toggle {
+    display: none;
+  }
+}
+
 .studio-swap {
   margin-left: auto;
 }
@@ -388,9 +395,27 @@ h3.doc-h {
   font-size: var(--fs-base);
 }
 
+/* History rows in the narrow pane: front over back, the edit and delete buttons beside them. */
 .card-row.is-compact {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-half) var(--s2);
   padding: 12px 0;
+}
+
+.card-row.is-compact .card-front {
+  grid-column: 1;
+}
+
+.card-row.is-compact .card-back {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.card-row.is-compact .card-meta {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-top: 0;
 }
 
 /* Narrower screens: one pane at a time, switched from the header. */

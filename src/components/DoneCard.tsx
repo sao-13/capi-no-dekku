@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { MESSAGES } from '../content/messages';
 import { useSettings } from '../lib/settings';
 import { whoosh } from '../lib/sound';
@@ -7,14 +7,32 @@ import './DoneCard.css';
 
 const FLIP_AFTER_MS = 500;
 
-/** The card that turns over at the end of a study session or quiz. Hidden in No fluff mode. */
-export function DoneCard() {
-  const { noFluff } = useSettings();
-  if (noFluff) return null;
-  return <FlipCard />;
+interface DoneCardProps {
+  /** The big line on the back; defaults to the deck-finished message (Japanese). */
+  title?: string;
+  /** Language of a custom title; the default title is Japanese. */
+  lang?: string;
+  line?: string;
+  /** The kanji in the seal on the front. */
+  seal?: string;
+  /** With an id the title is an h2, so a dialog can be labelled by it. */
+  titleId?: string;
+  lineId?: string;
+  /** Make Capi hop when the card turns. */
+  cheer?: boolean;
 }
 
-function FlipCard() {
+/** The card that turns over at the end of a study session, a quiz or a timer. Hidden in No fluff mode. */
+export function DoneCard(props: DoneCardProps) {
+  const { noFluff } = useSettings();
+  if (noFluff) return null;
+  return <FlipCard {...props} />;
+}
+
+function FlipCard({ title, lang, line = MESSAGES.deckFinished, seal = '完', titleId, lineId, cheer = true }: DoneCardProps) {
+  // useId has characters that don't survive inside url(#...).
+  const patternId = `done-asanoha-${useId().replace(/[^\w-]/g, '')}`;
+  const Title = titleId ? 'h2' : 'p';
   const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [flipped, setFlipped] = useState(still);
 
@@ -23,10 +41,10 @@ function FlipCard() {
     const timer = window.setTimeout(() => {
       setFlipped(true);
       whoosh();
-      cheerCapi();
+      if (cheer) cheerCapi();
     }, FLIP_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [still]);
+  }, [still, cheer]);
 
   return (
     <div className={`done-card${flipped ? ' is-flipped' : ''}`}>
@@ -34,7 +52,7 @@ function FlipCard() {
         <div className="done-face done-front" aria-hidden="true">
           <svg className="done-asanoha" width="100%" height="100%">
             <defs>
-              <pattern id="done-asanoha" width="24" height="42" patternUnits="userSpaceOnUse">
+              <pattern id={patternId} width="24" height="42" patternUnits="userSpaceOnUse">
                 <path
                   fill="none"
                   stroke="currentColor"
@@ -43,9 +61,9 @@ function FlipCard() {
                 />
               </pattern>
             </defs>
-            <rect width="100%" height="100%" fill="url(#done-asanoha)" />
+            <rect width="100%" height="100%" fill={`url(#${patternId})`} />
           </svg>
-          <span className="done-seal">完</span>
+          <span className="done-seal">{seal}</span>
         </div>
         <div className="done-face done-back">
           {['tl', 'tr', 'bl', 'br'].map((corner) => (
@@ -54,10 +72,12 @@ function FlipCard() {
               <circle cx="9" cy="17" r="1.5" fill="currentColor" />
             </svg>
           ))}
-          <p className="done-ja" lang="ja">
-            {MESSAGES.deckFinishedJa}
+          <Title id={titleId} className="done-ja" lang={title === undefined ? 'ja' : lang}>
+            {title ?? MESSAGES.deckFinishedJa}
+          </Title>
+          <p id={lineId} className="done-line">
+            {line}
           </p>
-          <p className="done-line">{MESSAGES.deckFinished}</p>
         </div>
       </div>
     </div>

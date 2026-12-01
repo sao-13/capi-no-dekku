@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Coffee, Pause, Play, Timer, X } from 'lucide-react';
 import {
@@ -16,17 +17,23 @@ import {
 } from '../lib/pomodoro';
 import { useSettings } from '../lib/settings';
 import { setTimerTitle } from '../lib/documentTitle';
+import { ding } from '../lib/sound';
+import { PomoClock } from './PomoClock';
+import { DoneCard } from './DoneCard';
 import './Pomodoro.css';
 
-const PRESETS: Record<Phase, number[]> = { focus: [15, 25, 45, 60], break: [5, 10, 15] };
 const LAST_KEY = 'margin:pomodoro:last';
+const SLIDER_MAX = 60;
+const MAX_MINUTES = 180;
+const DEFAULTS: Record<Phase, number> = { focus: 25, break: 5 };
 
 function lastMinutes(phase: Phase): number {
   try {
     const saved = JSON.parse(localStorage.getItem(LAST_KEY) ?? '{}') as Partial<Record<Phase, number>>;
-    return saved[phase] ?? (phase === 'focus' ? 25 : 5);
+    const m = saved[phase];
+    return typeof m === 'number' && m >= 0 && m <= MAX_MINUTES ? m : DEFAULTS[phase];
   } catch {
-    return phase === 'focus' ? 25 : 5;
+    return DEFAULTS[phase];
   }
 }
 
@@ -40,126 +47,242 @@ function rememberMinutes(phase: Phase, minutes: number) {
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clampMinutes = (m: number) => Math.max(0, Math.min(MAX_MINUTES, Math.round(m) || 0));
 
 /** Where the timer should fly in from when it starts (the Start button's position). */
 let launchFrom: DOMRect | null = null;
 
-/** Header button + setup panel. The running timer floats over the page (see FloatingTimer). */
-/** Ask whichever timer button is on screen to open its setup panel (e.g. from the tomato doodle). */
-export const openTimerPanel = () => window.dispatchEvent(new Event('capi:open-timer'));
+/** Open the timer window, popping out of `from` (the Home tomato). */
+export const openTimerPanel = (from?: Element | null) =>
+  window.dispatchEvent(new CustomEvent<DOMRect | null>('capi:open-timer', { detail: from?.getBoundingClientRect() ?? null }));
 
-export function Pomodoro({ variant = 'icon' }: { variant?: 'icon' | 'sidebar' }) {
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+/** The timer window, opened by `openTimerPanel` (the Home tomato). The running timer floats over the page (see FloatingTimer). */
+export function Pomodoro() {
   const timer = useTimer();
-  const panelId = useId();
+  const { noFluff } = useSettings();
+  const titleId = useId();
   const [open, setOpen] = useState(false);
-  const [phase, setPhase] = useState<Phase>('focus');
-  const [minutes, setMinutes] = useState(() => lastMinutes('focus'));
-  const panelRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [closing, setClosing] = useState(false);
+  const [focusMin, setFocusMin] = useState(() => lastMinutes('focus'));
+  const [breakMin, setBreakMin] = useState(() => lastMinutes('break'));
+  const [shown, setShown] = useState<Phase>('focus');
+  const [ringing, setRinging] = useState(false);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  /** Where focus goes back to when the window closes (the tomato, usually). */
+  const returnRef = useRef<HTMLElement | null>(null);
   const startRef = useRef<HTMLButtonElement>(null);
+  const firstRef = useRef<HTMLInputElement>(null);
+  const origin = useRef<DOMRect | null>(null);
+  const ringTimer = useRef(0);
+
+  const popOut = !noFluff && !reducedMotion();
+
+  const openWindow = useCallback((from: DOMRect | null) => {
+    returnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    origin.current = from;
+    setClosing(false);
+    setOpen(true);
+  }, []);
+
+  const close = useCallback(() => {
+    const win = windowRef.current;
+    const from = origin.current;
+    if (!win || !from || !popOut) {
+      setOpen(false);
+      returnRef.current?.focus();
+      return;
+    }
+    setClosing(true);
+    const to = win.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    scrimRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease', fill: 'forwards' });
+    const anim = win.animate(
+      [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(0.1)`, opacity: 0 }],
+      { duration: 240, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
+    );
+    anim.onfinish = () => {
+      setOpen(false);
+      setClosing(false);
+      returnRef.current?.focus();
+    };
+  }, [popOut]);
 
   useEffect(() => {
-    const onOpen = () => {
-      // Only the button that's actually visible (sidebar on desktop, top bar on phones) responds.
-      if (buttonRef.current?.offsetParent) setOpen(true);
+    const onOpen = (e: Event) => {
+      openWindow((e as CustomEvent<DOMRect | null>).detail);
     };
     window.addEventListener('capi:open-timer', onOpen);
     return () => window.removeEventListener('capi:open-timer', onOpen);
-  }, []);
+  }, [openWindow]);
+
+  // Pop out of the tomato: grow from its spot with a small overshoot.
+  useLayoutEffect(() => {
+    if (!open) return;
+    firstRef.current?.focus({ preventScroll: true });
+    const win = windowRef.current;
+    const from = origin.current;
+    if (!win || !from || !popOut) return;
+    const to = win.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    scrimRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' });
+    win.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(0.08)`, opacity: 0, offset: 0 },
+        { opacity: 1, offset: 0.35 },
+        { transform: 'translate(0, 0) scale(1.03)', opacity: 1, offset: 0.78 },
+        { transform: 'none', opacity: 1, offset: 1 },
+      ],
+      { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }, [open, popOut]);
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!panelRef.current?.contains(e.target as Node) && !buttonRef.current?.contains(e.target as Node)) setOpen(false);
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpen(false);
-        buttonRef.current?.focus();
+        e.preventDefault();
+        close();
+      } else if (e.key === 'Tab' && windowRef.current) {
+        const items = [...windowRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
-    document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, close]);
 
-  function start() {
-    const m = Math.max(1, Math.min(180, Math.round(minutes) || 1));
+  useEffect(() => () => window.clearTimeout(ringTimer.current), []);
+
+  function begin(phase: Phase) {
+    const m = clampMinutes(phase === 'focus' ? focusMin : breakMin);
+    if (m < 1) return;
     launchFrom = startRef.current?.getBoundingClientRect() ?? null;
-    rememberMinutes(phase, m);
+    rememberMinutes('focus', clampMinutes(focusMin) || lastMinutes('focus'));
+    rememberMinutes('break', clampMinutes(breakMin));
     startTimer(m, phase);
     setOpen(false);
+    setClosing(false);
+    returnRef.current?.focus();
+  }
+
+  function ring() {
+    ding();
+    setRinging(false);
+    window.clearTimeout(ringTimer.current);
+    requestAnimationFrame(() => {
+      setRinging(true);
+      ringTimer.current = window.setTimeout(() => setRinging(false), 560);
+    });
   }
 
   const active = timer.status === 'running' || timer.status === 'paused';
+  const clockMinutes = shown === 'focus' ? focusMin : breakMin;
+
+  const row = (phase: Phase, label: string, value: number, set: (m: number) => void, ref?: Ref<HTMLInputElement>) => {
+    const id = `${titleId}-${phase}`;
+    return (
+      <div className="pomo-row">
+        <label className="pomo-row-label" htmlFor={`${id}-range`}>
+          {label}
+        </label>
+        <div className="pomo-slider">
+          <span className="pomo-end" aria-hidden="true">
+            0
+          </span>
+          <input
+            ref={ref}
+            id={`${id}-range`}
+            type="range"
+            min={0}
+            max={SLIDER_MAX}
+            step={1}
+            value={Math.min(SLIDER_MAX, value)}
+            style={{ '--fill': `${(Math.min(SLIDER_MAX, value) / SLIDER_MAX) * 100}%` } as CSSProperties}
+            aria-valuetext={`${value} minutes`}
+            onChange={(e) => {
+              set(Number(e.target.value));
+              setShown(phase);
+            }}
+          />
+          <span className="pomo-end" aria-hidden="true">
+            {SLIDER_MAX}
+          </span>
+        </div>
+        <label className="pomo-custom">
+          <span>Or type your own</span>
+          <input
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX_MINUTES}
+            value={value}
+            onChange={(e) => {
+              set(clampMinutes(Number(e.target.value)));
+              setShown(phase);
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && begin(phase)}
+          />
+          <span>min</span>
+        </label>
+      </div>
+    );
+  };
 
   return (
-    <div className="pomo">
-      <button
-        ref={buttonRef}
-        type="button"
-        className={`${variant === 'sidebar' ? 'side-link' : 'icon-btn'} pomo-trigger${active ? ' is-active' : ''}`}
-        aria-label={variant === 'icon' ? (active ? 'Focus timer (running)' : 'Focus timer') : undefined}
-        title="Focus timer"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Timer size={18} aria-hidden="true" />
-        {variant === 'sidebar' && <span>Focus timer{active ? <span className="pomo-running"> running</span> : null}</span>}
-      </button>
-
-      {open && (
-        <div ref={panelRef} id={panelId} className={`pomo-panel is-${variant}`} role="dialog" aria-label="Focus timer">
-          <p className="pomo-panel-title">Focus timer</p>
-          <div className="segmented" role="group" aria-label="Kind of timer">
-            {(['focus', 'break'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                className="segmented-option"
-                aria-pressed={phase === p}
-                onClick={() => {
-                  setPhase(p);
-                  setMinutes(lastMinutes(p));
-                }}
-              >
-                {p === 'focus' ? 'Focus' : 'Break'}
-              </button>
-            ))}
-          </div>
-          <fieldset className="chip-group">
-            <legend className="visually-hidden">Length</legend>
-            {PRESETS[phase].map((m) => (
-              <label key={m} className="chip">
-                <input type="radio" name="pomo-len" checked={minutes === m} onChange={() => setMinutes(m)} />
-                <span>{m} min</span>
-              </label>
-            ))}
-          </fieldset>
-          <label className="pomo-custom">
-            <span>Minutes</span>
-            <input
-              className="input"
-              type="number"
-              min={1}
-              max={180}
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))}
-              onKeyDown={(e) => e.key === 'Enter' && start()}
-            />
-          </label>
-          <button ref={startRef} type="button" className="btn btn-primary" onClick={start}>
-            {phase === 'focus' ? <Timer size={16} aria-hidden="true" /> : <Coffee size={16} aria-hidden="true" />}
-            {active ? 'Restart' : 'Start'} {phase === 'focus' ? 'focusing' : 'break'}
-          </button>
-        </div>
-      )}
-
-    </div>
+    <>
+      {open &&
+        createPortal(
+          <div className="pomo-layer">
+            <div ref={scrimRef} className="pomo-scrim" onClick={closing ? undefined : close} aria-hidden="true" />
+            <div ref={windowRef} className="pomo-window" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+              <div className="pomo-bar">
+                <h2 id={titleId} className="pomo-bar-title">
+                  Timer <span lang="ja">タイマー</span>
+                </h2>
+                <button type="button" className="pomo-bar-close" onClick={close} aria-label="Close the timer">
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="pomo-body">
+                <div className="pomo-controls">
+                  {row('focus', 'How long do you want to study?', focusMin, setFocusMin, firstRef)}
+                  {row('break', 'Quick break!', breakMin, setBreakMin)}
+                  <div className="pomo-actions">
+                    <button ref={startRef} type="button" className="btn btn-primary" disabled={clampMinutes(focusMin) < 1} onClick={() => begin('focus')}>
+                      {active ? 'Restart' : 'Start'} focusing
+                    </button>
+                    <button type="button" className="btn" disabled={clampMinutes(breakMin) < 1} onClick={() => begin('break')}>
+                      Start a break
+                    </button>
+                  </div>
+                </div>
+                <div className="pomo-clock-wrap">
+                  <button type="button" className="pomo-clock-btn" onClick={ring} aria-label="Ring the alarm clock">
+                    <PomoClock minutes={clockMinutes} ringing={ringing} />
+                  </button>
+                  <span className="pomo-clock-note">lock in!!</span>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -260,31 +383,57 @@ function FloatingTimer() {
       {done ? <div className="pomo-backdrop" onClick={stopTimer} aria-hidden="true" /> : null}
       <div className={`pomo-float${done ? ' is-center' : ''}`}>
         {done && msg ? (
-          <div ref={innerRef} className="pomo-done" role="alertdialog" aria-modal="true" aria-labelledby="pomo-done-title" aria-describedby="pomo-done-line">
-            <span className="pomo-done-icon" aria-hidden="true">
-              {timer.phase === 'focus' ? <Coffee size={22} /> : <Timer size={22} />}
-            </span>
-            <h2 id="pomo-done-title" className="pomo-done-title" lang={msg.lang}>
-              {msg.title}
-            </h2>
-            <p id="pomo-done-line" className="pomo-done-line">
-              {msg.line}
-            </p>
+          <div
+            ref={innerRef}
+            className={`pomo-done${noFluff ? '' : ' has-card'}`}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="pomo-done-title"
+            aria-describedby="pomo-done-line"
+          >
+            {noFluff ? (
+              <>
+                <span className="pomo-done-icon" aria-hidden="true">
+                  {timer.phase === 'focus' ? <Coffee size={22} /> : <Timer size={22} />}
+                </span>
+                <h2 id="pomo-done-title" className="pomo-done-title" lang={msg.lang}>
+                  {msg.title}
+                </h2>
+                <p id="pomo-done-line" className="pomo-done-line">
+                  {msg.line}
+                </p>
+              </>
+            ) : (
+              <DoneCard
+                title={msg.title}
+                lang={msg.lang}
+                line={msg.line}
+                seal={timer.phase === 'focus' ? '休' : '始'}
+                titleId="pomo-done-title"
+                lineId="pomo-done-line"
+                cheer={false}
+              />
+            )}
             <div className="btn-row pomo-done-actions">
               {timer.phase === 'focus' ? (
                 <>
-                  <button ref={primaryRef} type="button" className="btn btn-primary" onClick={() => startTimer(lastMinutes('break'), 'break')}>
-                    <Coffee size={16} aria-hidden="true" />
-                    Take a {lastMinutes('break')}-minute break
-                  </button>
-                  <button type="button" className="btn" onClick={() => startTimer(lastMinutes('focus'), 'focus')}>
-                    Another {lastMinutes('focus')} minutes
+                  {lastMinutes('break') > 0 ? (
+                    <button ref={primaryRef} type="button" className="btn btn-primary" onClick={() => startTimer(lastMinutes('break'), 'break')}>
+                      Take a {lastMinutes('break')}-minute break
+                    </button>
+                  ) : null}
+                  <button
+                    ref={lastMinutes('break') > 0 ? undefined : primaryRef}
+                    type="button"
+                    className={lastMinutes('break') > 0 ? 'btn' : 'btn btn-primary'}
+                    onClick={() => startTimer(lastMinutes('focus') || DEFAULTS.focus, 'focus')}
+                  >
+                    Another {lastMinutes('focus') || DEFAULTS.focus} minutes
                   </button>
                 </>
               ) : (
-                <button ref={primaryRef} type="button" className="btn btn-primary" onClick={() => startTimer(lastMinutes('focus'), 'focus')}>
-                  <Timer size={16} aria-hidden="true" />
-                  Focus for {lastMinutes('focus')} minutes
+                <button ref={primaryRef} type="button" className="btn btn-primary" onClick={() => startTimer(lastMinutes('focus') || DEFAULTS.focus, 'focus')}>
+                  Focus for {lastMinutes('focus') || DEFAULTS.focus} minutes
                 </button>
               )}
               <button type="button" className="btn btn-quiet" onClick={stopTimer}>

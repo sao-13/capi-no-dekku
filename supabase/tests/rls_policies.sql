@@ -1,6 +1,6 @@
 -- Capi's Deck: RLS and RPC policy tests.
 --
--- Run as the migration owner (SQL editor, or psql with -v ON_ERROR_STOP=1) AFTER the six
+-- Run as the migration owner (SQL editor, or psql with -v ON_ERROR_STOP=1) AFTER the eight
 -- migrations. Everything runs inside one transaction that ends in ROLLBACK, so no rows are left.
 -- Every check raises 'FAIL: ...' on failure, which aborts the transaction. A pass is the final
 -- row 'ALL RLS TESTS PASSED' with no error. This is plain SQL, not pgTAP: don't run it with
@@ -954,6 +954,191 @@ begin
   perform pg_temp.expect_error($q$select public.claim_guest_history('de000000-0000-4000-8000-0000000000b5', '[]'::jsonb)$q$, array['54000'], 'extra: a sixth device claim succeeded');
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- 11. Accessories, the circle board (streak, today, weekly cards) and circle decks.
+--     B owns the circle; filler f20 joins; C is an outsider.
+-- ---------------------------------------------------------------------------
+select pg_temp.login('0b000000-0000-4000-8000-00000000000b');
+do $$
+declare
+  v_circle uuid;
+  j jsonb;
+  v_today date := (now() at time zone 'UTC')::date;
+begin
+  perform pg_temp.expect_rows($q$update public.profiles set accessory = 'tophat' where id = '0b000000-0000-4000-8000-00000000000b'$q$, 1, '11: accessory not updatable');
+  perform pg_temp.expect_error($q$update public.profiles set accessory = 'cape' where id = '0b000000-0000-4000-8000-00000000000b'$q$, array['23514'], '11: unknown accessory accepted');
+  perform pg_temp.expect_error($q$select * from public.circle_decks$q$, array['42501'], '11: circle_decks readable directly');
+
+  v_circle := public.create_circle('Board circle');
+  j := public.get_circle(v_circle);
+  if j -> 'members' -> 0 ->> 'accessory' <> 'tophat' then
+    raise exception 'FAIL 11: get_circle has no accessory: %', j;
+  end if;
+  perform set_config('test_rls.board', v_circle::text, true);
+  perform set_config('test_rls.board_invite', j ->> 'invite_token', true);
+  perform public.push_daily_stats('de000000-0000-4000-8000-0000000000c1',
+    jsonb_build_array(jsonb_build_object('day', v_today, 'cards_reviewed', 7, 'correct', 5, 'quizzes', 0)));
+  perform set_config('test_rls.board_deck', public.share_deck_to_circle(v_circle, 'db000000-0000-4000-8000-00000000000b')::text, true);
+  if public.share_deck_to_circle(v_circle, 'db000000-0000-4000-8000-00000000000b')::text <> current_setting('test_rls.board_deck') then
+    raise exception 'FAIL 11: sharing the same deck twice made a second row';
+  end if;
+end $$;
+
+select pg_temp.login('0a000000-0000-4000-8000-00000000000a');
+select pg_temp.expect_value($q$select accessory from public.list_friends() where display_name = 'Bob RLS'$q$, 'tophat', '11: list_friends has no accessory');
+
+-- f20 joins, keeps weekly cards hidden (the default) and studied yesterday only.
+select pg_temp.login('f0000000-0000-4000-8000-000000000020');
+do $$
+declare
+  j jsonb;
+  t text;
+  v_today date := (now() at time zone 'UTC')::date;
+  v_id text;
+begin
+  perform public.join_circle(current_setting('test_rls.board_invite'));
+  perform public.push_daily_stats('de000000-0000-4000-8000-0000000000c2',
+    jsonb_build_array(jsonb_build_object('day', v_today - 1, 'cards_reviewed', 3, 'correct', 3, 'quizzes', 0)));
+
+  -- Rows made in this one transaction share now(), so members are picked by role, never by position.
+  j := public.get_circle(current_setting('test_rls.board')::uuid);
+  perform set_config('test_rls.board_owner', (select m ->> 'member_id' from jsonb_array_elements(j -> 'members') m where m ->> 'role' = 'owner'), true);
+  perform set_config('test_rls.board_me', (select m ->> 'member_id' from jsonb_array_elements(j -> 'members') m where (m ->> 'is_me')::boolean), true);
+
+  j := public.get_circle_board(current_setting('test_rls.board')::uuid, v_today);
+  if (j ->> 'streak')::integer <> 2 or (j ->> 'studied_today')::integer <> 1 or jsonb_array_length(j -> 'weeks') <> 2 then
+    raise exception 'FAIL 11: board streak or today count is wrong (a hidden member must still count): %', j;
+  end if;
+  if (select w -> 'week_cards' from jsonb_array_elements(j -> 'weeks') w where w ->> 'member_id' = current_setting('test_rls.board_owner')) <> 'null'::jsonb then
+    raise exception 'FAIL 11: B''s weekly cards shown although B hides them: %', j;
+  end if;
+  if (select (w ->> 'week_cards')::integer from jsonb_array_elements(j -> 'weeks') w where w ->> 'member_id' = current_setting('test_rls.board_me'))
+     <> case when date_trunc('week', v_today::timestamp)::date <= v_today - 1 then 3 else 0 end then
+    raise exception 'FAIL 11: own weekly cards are wrong: %', j;
+  end if;
+  if j ? 'total' or position('0b000000-0000-4000-8000-00000000000b' in j::text) > 0 or position('f0000000-0000-4000-8000-000000000020' in j::text) > 0 then
+    raise exception 'FAIL 11: board returned a total or a user id: %', j;
+  end if;
+  if public.get_circle_board(current_setting('test_rls.board')::uuid, date '2000-01-01') <> public.get_circle_board(current_setting('test_rls.board')::uuid, null) then
+    raise exception 'FAIL 11: an out-of-range p_today did not fall back to the UTC date';
+  end if;
+
+  j := public.list_circle_decks(current_setting('test_rls.board')::uuid);
+  t := j::text;
+  if jsonb_array_length(j) <> 1 or j -> 0 ->> 'title' <> 'B deck' or (j -> 0 ->> 'card_count')::integer <> 1
+     or (j -> 0 ->> 'is_mine')::boolean or (j -> 0 ->> 'can_remove')::boolean or j -> 0 ->> 'shared_by' <> 'Bob RLS' then
+    raise exception 'FAIL 11: member view of circle decks is wrong: %', j;
+  end if;
+  foreach v_id in array array['0b000000-0000-4000-8000-00000000000b', 'db000000-0000-4000-8000-00000000000b', 'cb000000-0000-4000-8000-00000000000b'] loop
+    if position(v_id in t) > 0 then
+      raise exception 'FAIL 11: list_circle_decks leaked id %', v_id;
+    end if;
+  end loop;
+  j := public.get_circle_deck(current_setting('test_rls.board_deck')::uuid);
+  if j -> 'deck' ->> 'name' <> 'B deck' or jsonb_array_length(j -> 'cards') <> 1 or position('cb000000' in j::text) > 0 then
+    raise exception 'FAIL 11: get_circle_deck payload is wrong: %', j;
+  end if;
+  perform pg_temp.expect_error(format('select public.unshare_circle_deck(%L)', current_setting('test_rls.board_deck')), array['P0002'], '11: a member took someone else''s deck off');
+  perform pg_temp.expect_error(format('select public.share_deck_to_circle(%L, %L)', current_setting('test_rls.board'), 'db000000-0000-4000-8000-00000000000b'), array['P0002'], '11: shared someone else''s deck');
+  perform public.submit_report('circle_deck', current_setting('test_rls.board_deck')::uuid, 'inappropriate_content');
+
+  -- f20's own deck with a sub deck: only the top-level deck can be shared.
+  perform public.sync_push(
+    $j$[{"id":"df000000-0000-4000-8000-000000000020","name":"F deck","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},
+        {"id":"df000000-0000-4000-8000-000000000021","parent_id":"df000000-0000-4000-8000-000000000020","name":"F sub","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]$j$::jsonb,
+    '[]'::jsonb, '[]'::jsonb);
+  perform pg_temp.expect_error(format('select public.share_deck_to_circle(%L, %L)', current_setting('test_rls.board'), 'df000000-0000-4000-8000-000000000021'), array['P0002'], '11: a sub deck was shared');
+  perform set_config('test_rls.board_deck_f', public.share_deck_to_circle(current_setting('test_rls.board')::uuid, 'df000000-0000-4000-8000-000000000020')::text, true);
+  if not (select (d ->> 'can_remove')::boolean from jsonb_array_elements(public.list_circle_decks(current_setting('test_rls.board')::uuid)) d where d ->> 'title' = 'F deck') then
+    raise exception 'FAIL 11: the sharer can''t take their deck off';
+  end if;
+end $$;
+
+select pg_temp.login('0c000000-0000-4000-8000-00000000000c');
+do $$
+begin
+  perform pg_temp.expect_error(format('select public.get_circle_board(%L)', current_setting('test_rls.board')), array['P0002'], '11: non-member read the board');
+  perform pg_temp.expect_error(format('select public.list_circle_decks(%L)', current_setting('test_rls.board')), array['P0002'], '11: non-member listed circle decks');
+  perform pg_temp.expect_error(format('select public.get_circle_deck(%L)', current_setting('test_rls.board_deck')), array['P0002'], '11: non-member opened a circle deck');
+  perform pg_temp.expect_error(format('select public.unshare_circle_deck(%L)', current_setting('test_rls.board_deck')), array['P0002'], '11: non-member took a deck off');
+  perform pg_temp.expect_error(format('select public.submit_report(%L, %L, %L)', 'circle_deck', current_setting('test_rls.board_deck'), 'spam'), array['P0002'], '11: non-member reported a circle deck');
+end $$;
+
+-- B shows weekly cards; the owner takes f20's deck off; f20 shares again and leaves, taking it along.
+select pg_temp.login('0b000000-0000-4000-8000-00000000000b');
+update public.profiles set show_weekly_cards = true where id = '0b000000-0000-4000-8000-00000000000b';
+do $$
+begin
+  perform public.unshare_circle_deck(current_setting('test_rls.board_deck_f')::uuid);
+  perform pg_temp.expect_value(format('select jsonb_array_length(public.list_circle_decks(%L))', current_setting('test_rls.board')), '1', '11: the owner could not take a deck off');
+end $$;
+
+select pg_temp.login('f0000000-0000-4000-8000-000000000020');
+do $$
+declare
+  j jsonb;
+begin
+  j := public.get_circle_board(current_setting('test_rls.board')::uuid, (now() at time zone 'UTC')::date);
+  if (select (w ->> 'week_cards')::integer from jsonb_array_elements(j -> 'weeks') w where w ->> 'member_id' = current_setting('test_rls.board_owner')) <> 7 then
+    raise exception 'FAIL 11: B''s weekly cards hidden after B turned them on: %', j;
+  end if;
+  perform public.share_deck_to_circle(current_setting('test_rls.board')::uuid, 'df000000-0000-4000-8000-000000000020');
+  perform public.leave_circle(current_setting('test_rls.board')::uuid);
+end $$;
+
+select pg_temp.login('0b000000-0000-4000-8000-00000000000b');
+select pg_temp.expect_value(format('select jsonb_array_length(public.list_circle_decks(%L))', current_setting('test_rls.board')), '1', '11: a member who left still has a deck in the circle');
+
+-- ---------------------------------------------------------------------------
+-- 12. Circle colour and look: set on create, owner-only edits, checked values.
+--     f22 owns the circle; f23 is a member.
+-- ---------------------------------------------------------------------------
+select pg_temp.login('f0000000-0000-4000-8000-000000000022');
+do $$
+declare
+  v_id uuid;
+  j jsonb;
+begin
+  v_id := public.create_circle('Style circle', 'navy', 'sleepy');
+  j := public.get_circle(v_id);
+  if j ->> 'color' <> 'navy' or j ->> 'mascot' <> 'sleepy' then
+    raise exception 'FAIL 12: colour and look not stored: %', j;
+  end if;
+  perform set_config('test_rls.style', v_id::text, true);
+  perform set_config('test_rls.style_invite', j ->> 'invite_token', true);
+  perform pg_temp.expect_error($q$select public.create_circle('Bad colour', 'purple', 'plain')$q$, array['22023'], '12: unknown colour accepted');
+  perform pg_temp.expect_error($q$select public.create_circle('Bad look', 'tan', 'party')$q$, array['22023'], '12: unknown look accepted');
+  j := public.get_circle(public.create_circle('Default style'));
+  if j ->> 'color' <> 'rust' or j ->> 'mascot' <> 'plain' then
+    raise exception 'FAIL 12: defaults are wrong: %', j;
+  end if;
+end $$;
+
+select pg_temp.login('f0000000-0000-4000-8000-000000000023');
+do $$
+begin
+  perform public.join_circle(current_setting('test_rls.style_invite'));
+  perform pg_temp.expect_value(format('select color || %L || mascot from public.circles where id = %L', '/', current_setting('test_rls.style')), 'navy/sleepy', '12: member can''t read colour and look');
+  perform pg_temp.expect_error(format('select public.update_circle(%L, %L, %L, %L)', current_setting('test_rls.style'), 'Taken over', 'tan', 'plain'), array['P0002'], '12: a member edited the circle');
+end $$;
+
+select pg_temp.login('0c000000-0000-4000-8000-00000000000c');
+select pg_temp.expect_error(format('select public.update_circle(%L, %L, %L, %L)', current_setting('test_rls.style'), 'Outsider', 'tan', 'plain'), array['P0002'], '12: a non-member edited the circle');
+
+select pg_temp.login('f0000000-0000-4000-8000-000000000022');
+do $$
+declare
+  j jsonb;
+begin
+  perform pg_temp.expect_error(format('select public.update_circle(%L, %L, %L, %L)', current_setting('test_rls.style'), 'porn club', 'tan', 'plain'), array['22023'], '12: blocked name accepted on edit');
+  perform pg_temp.expect_error(format('select public.update_circle(%L, %L, %L, %L)', current_setting('test_rls.style'), 'Fine', 'tan', null), array['22023'], '12: missing look accepted on edit');
+  perform public.update_circle(current_setting('test_rls.style')::uuid, '  Renamed  ', 'peach', 'flower');
+  j := public.get_circle(current_setting('test_rls.style')::uuid);
+  if j ->> 'name' <> 'Renamed' or j ->> 'color' <> 'peach' or j ->> 'mascot' <> 'flower' then
+    raise exception 'FAIL 12: owner edit not saved: %', j;
+  end if;
+end $$;
+
 -- Account deletion cascades through every table (as the owner).
 reset role;
 delete from auth.users where id = '0a000000-0000-4000-8000-00000000000a';
@@ -970,6 +1155,7 @@ begin
      or exists (select 1 from public.friendships where a in (requester_id, addressee_id))
      or exists (select 1 from public.circle_members where user_id = a)
      or exists (select 1 from public.deck_shares where owner_id = a)
+     or exists (select 1 from public.circle_decks where sharer_id = a)
      or exists (select 1 from public.reports where target_user_id = a) then
     raise exception 'FAIL extra: deleting an account left rows behind';
   end if;
@@ -1063,7 +1249,7 @@ begin
   from pg_catalog.pg_proc p
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'private'
-    and p.proname in ('user_stats', 'shared_stats', 'handle_new_user', 'new_token', 'new_friend_code')
+    and p.proname in ('user_stats', 'shared_stats', 'handle_new_user', 'new_token', 'new_friend_code', 'deck_payload', 'drop_member_circle_decks')
     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
   if v is not null then
     raise exception 'FAIL 10: authenticated can execute private helper %', v;

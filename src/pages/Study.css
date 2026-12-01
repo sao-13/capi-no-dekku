@@ -255,6 +255,65 @@
   text-decoration: line-through;
 }
 
+/* Type-in answer box: the sticky note look (title bar and ruled paper), growing with the text. */
+.typein-note {
+  display: grid;
+  border: 2px solid var(--sidebar-line);
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: 4px 5px 0 rgb(0 0 0 / 0.2);
+}
+
+.typein-bar {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+  font-family: var(--font-cute);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+/* The 28px line height matches the rules; the height is set from the text, so it never scrolls inside. */
+.typein-paper {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--bg);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 27px, color-mix(in srgb, var(--control-border) 60%, var(--border)) 27px 28px);
+  background-attachment: local;
+  color: var(--text);
+  font-family: var(--font-cute);
+  font-size: var(--fs-base);
+  line-height: 28px;
+  overflow: hidden;
+  resize: none;
+}
+
+.typein-paper:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+.typein-rate {
+  display: grid;
+  gap: var(--s1);
+}
+
+.typein-result {
+  width: fit-content;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+
 .index-prompt {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -397,4 +456,45 @@
 
 .mcq-result.is-wrong {
   color: var(--danger);
+}
+
+/* Capi's tip on tutorial cards: Capi beside a speech box that points at him. */
+.capi-tip {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s2);
+}
+
+.capi-tip-pet {
+  flex: none;
+}
+
+.capi-tip-text {
+  position: relative;
+  flex: 1;
+  margin: 0 0 var(--s1);
+  padding: var(--s1) var(--s2);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  box-shadow: 2px 2px 0 var(--ink);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-cute);
+  line-height: 1.4;
+}
+
+.capi-tip-text::before {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  left: -10px;
+  width: 0;
+  height: 0;
+  border-block: 8px solid transparent;
+  border-right: 10px solid var(--ink);
+}
+
+:root[data-fluff='off'] .capi-tip-pet,
+:root[data-fluff='off'] .capi-tip-text::before {
+  display: none;
 }

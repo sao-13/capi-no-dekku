@@ -2,8 +2,6 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ChartLine, House, Layers, Palette, PenLine, Users, type LucideIcon } from 'lucide-react';
 import { Toasts } from './Toasts';
 import { StorageNotice } from './StorageNotice';
-import { StreakChip } from './StreakChip';
-import { SyncStatus } from './SyncStatus';
 import { Pomodoro, TimerHost } from './Pomodoro';
 import { PopupHost } from './PopupHost';
 import { XpBadge } from './XpBadge';
@@ -31,7 +29,7 @@ export function Layout() {
         Skip to content
       </a>
 
-      <aside className="sidebar">
+      <aside className="sidebar" id="sidebar">
         <Link to="/" className="wordmark" aria-label="Capi’s Deck, go home">
           Capi’s Deck <span className="wordmark-ja" lang="ja">capiのデッキ</span>
         </Link>
@@ -48,9 +46,6 @@ export function Layout() {
           </ul>
         </nav>
         <div className="side-foot">
-          <StreakChip />
-          <Pomodoro variant="sidebar" />
-          <SyncStatus />
           <NavLink to="/customize" className="side-link side-customize">
             Customizations
           </NavLink>
@@ -63,9 +58,6 @@ export function Layout() {
         </Link>
         <div className="topbar-actions">
           <XpBadge compact />
-          <StreakChip compact />
-          <Pomodoro />
-          <SyncStatus compact />
           <NavLink to="/customize" className="icon-btn" aria-label="Customizations" title="Customizations">
             <Palette size={18} aria-hidden="true" />
           </NavLink>
@@ -97,6 +89,7 @@ export function Layout() {
           ))}
         </ul>
       </nav>
+      <Pomodoro />
       <TimerHost />
       <PopupHost />
       <Capi />

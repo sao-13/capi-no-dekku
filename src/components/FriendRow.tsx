@@ -37,13 +37,16 @@ interface Props {
   /** Extra tags before the stats (Owner, You, Waiting). */
   tags?: ReactNode;
   actions?: ReactNode;
+  /** A small picture before the name (the person's capybara). */
+  avatar?: ReactNode;
 }
 
 /** A person in the friends list, requests or a circle. */
-export function FriendRow({ name, username, stats, tags, actions }: Props) {
+export function FriendRow({ name, username, stats, tags, actions, avatar }: Props) {
   const shared = stats ? hasStats(stats) : false;
   return (
     <li className="friend-row">
+      {avatar && <span className="friend-row-avatar">{avatar}</span>}
       <div className="friend-row-main">
         <p className="friend-row-name">
           <span className="friend-row-display">{name}</span>

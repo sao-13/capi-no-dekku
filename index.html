@@ -31,6 +31,16 @@
             if (old === 'light' || old === 'dark') s.theme = old;
           }
         } catch (e) {}
+        // A first visit to the front door gets the landing page (src/lib/welcome.ts). Anyone with saved
+        // data has been here before, and links with anything but a share-picture ?s= are left alone.
+        try {
+          var onlyS = true;
+          new URLSearchParams(location.search).forEach(function (v, k) { if (k !== 's') onlyS = false; });
+          if (location.pathname === '/' && !location.hash && onlyS && !localStorage.getItem('margin:welcomed') &&
+              !localStorage.getItem('margin:storage') && !localStorage.getItem('margin:data:v1')) {
+            history.replaceState(history.state, '', '/welcome');
+          }
+        } catch (e) {}
         if (/\/(study|quiz)\/?$/.test(location.pathname)) root.dataset.boot = 'focus';
         if (/^\/welcome\/?$/i.test(location.pathname)) root.dataset.boot = 'welcome';
         if (s.font === 'pixel') s.font = 'arcade';

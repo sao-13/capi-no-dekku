@@ -39,6 +39,7 @@ Signing out removes `margin:account` and the supabase session only. Decks, the o
 ### localStorage, social (step 7)
 - `margin:social:cache`: `{ "v": 1, "userId": uuid, "savedAt": ms, "profile": MyProfile, "friends": FriendRow[] }` (profile and friends carry `accessory`; older caches without it read as `none`), written after each successful load of the profile and friends list. Only accepted friends and pending requests (names, usernames and allowed stats); no blocked rows, circles, shares or tokens other than the own friend code. Read only when `userId` is the signed-in person; removed on sign-out or a switch to another account.
 - `margin:friends:start`: `{ "sharedCode": true }` once the friend code or invite link was copied on this device (Friends "Start here" step 1, `src/lib/startHere.ts`). Not tied to an account.
+- `margin:welcomed`: `1` once the landing page (`/welcome`) was shown on this device (`src/lib/welcome.ts`). Without it, and with no saved data, a visit to `/` opens the landing page first (inline script in `index.html`).
 - `margin:social:pending`: `{ "kind": "friend" | "circle" | "share", "value": string, "savedAt": ms }`, a link a guest opened before signing in. Expires after 24 hours; removed once used or dismissed.
 - DEV fake mode only: `margin:fake-social` (the FakeSocialServer's profiles, friendships, circles, circle decks, shares and reports).
 

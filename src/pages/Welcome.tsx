@@ -8,6 +8,7 @@ import { rainTo } from '../lib/capiRain';
 import { useSettings } from '../lib/settings';
 import { ding } from '../lib/sound';
 import { useRouteFocus } from '../lib/useRouteFocus';
+import { markWelcomed } from '../lib/welcome';
 import './Welcome.css';
 
 const DEMO_CARDS = [
@@ -184,6 +185,7 @@ function TypesDemo() {
 
 export function Welcome() {
   const mainRef = useRouteFocus();
+  useEffect(markWelcomed, []);
 
   return (
     <div className="lp">

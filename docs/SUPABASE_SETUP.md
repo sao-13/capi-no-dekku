@@ -41,7 +41,8 @@ Dashboard > Authentication:
 
 - **Sign In / Providers:** Email enabled, magic link (OTP) sign-in on. Google stays off (the app's Google button is hidden behind a flag).
 - **URL Configuration:** Site URL = the app origin, for example `http://localhost:5173` while developing, later the deployed origin. Add every origin the app runs on to Redirect URLs, for example `http://localhost:5173/**` and `http://localhost:4173/**` (preview).
-- **Email templates:** the default magic link template works. Keep it free of tracking links.
+- **Custom SMTP (required for real users):** without it Supabase only delivers to the project team's addresses, rate-limits heavily, sends as "Supabase Auth", and new free projects can't edit templates. Under Authentication > Emails > SMTP Settings, enter a provider's host, port, user and password (Resend or Brevo with a domain you own), and set the sender name to `Capi's Deck`. Keep the SMTP password out of this repo.
+- **Email templates:** paste `supabase/templates/sign-in.html` into **both** "Magic Link" (returning users) and "Confirm signup" (first sign-in), with the subject `Your Capi's Deck sign-in link`. Its picture loads from the Site URL, so it only shows once that is the deployed origin. Keep it free of tracking links (turn click tracking off at the SMTP provider).
 
 Before switching the app to Supabase (morning checklist for step 6):
 

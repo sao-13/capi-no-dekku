@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Share image option 2: sakura afternoon. Renders to public/og-options/og-2.png. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../node_modules/@fontsource/dotgothic16/index.css" />
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #f3ead8; }
+      body { font-family: 'DotGothic16', monospace; color: #2b2620; }
+      canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+      .wall { position: absolute; left: 0; top: 0; width: 1536px; height: 864px; image-rendering: pixelated; }
+      .card { position: absolute; box-sizing: border-box; background: #f6efdf; border: 6px solid #4a2c1e; box-shadow: 12px 12px 0 #4a2c1e; }
+      p, h1 { margin: 0; font-weight: 400; }
+      h1 { line-height: 1; white-space: nowrap; }
+      .ja { color: #8f442b; letter-spacing: 0.08em; }
+      .tag { color: #4f473d; line-height: 1.35; }
+      .wall { left: -96px; top: -200px; }
+      .card { left: 48px; top: 44px; width: 540px; padding: 24px 36px 28px; }
+      .ja { font-size: 34px; } h1 { font-size: 76px; margin: 4px 0 12px; } .tag { font-size: 28px; }
+    </style>
+  </head>
+  <body>
+    <img class="wall" src="../public/wallpapers/sakura.png" alt="" />
+    <canvas id="c" width="1200" height="630"></canvas>
+    <div class="card"><p class="ja">カピのデッキ</p><h1>Capi's Deck</h1><p class="tag">A little study time,<br />every day.</p></div>
+    <script src="og-kit.js"></script>
+    <script>
+      // Picnic blanket
+      box(90, 85, 84, 13, '#a9553a');
+      for (let x = 94; x < 172; x += 10) { const L = layer(); rect(L, x, 85, 4, 13, '#e9e3d2'); stamp(L); }
+      drawCapi(-12, 10);
+      // Flashcards on the blanket
+      box(84, 84, 18, 12, C.page); box(89, 81, 18, 12, C.page);
+      for (const y of [84, 87, 90]) { const L = layer(); rect(L, 92, y, y === 90 ? 8 : 12, 1, C.line); stamp(L); }
+      drawTomato(146, 76);
+      // Falling petals
+      const petals = layer();
+      [[104,12],[121,24],[188,18],[176,42],[112,52],[94,66],[192,60],[160,10],[40,72],[18,88],[66,94]].forEach(([x, y]) => {
+        rect(petals, x, y, 2, 1, C.blossom); set(petals, x + 1, y + 1, C.blossomHi);
+      });
+      stamp(petals);
+      render();
+    </script>
+  </body>
+</html>

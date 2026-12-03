@@ -49,7 +49,7 @@ export default defineConfig(({ mode }) => {
           // mjs: the pdf.js worker used by the Card studio.
           globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],
           // The numbered CJK font subsets (~4.8 MB) are cached on first use instead (below).
-          globIgnores: ['**/og.png', '**/zen-maru-gothic-[0-9]*', '**/dotgothic16-[0-9]*', ...(supabase ? [] : ['**/supabase-*.js'])],
+          globIgnores: ['**/og.png', '**/og-options/**','**/zen-maru-gothic-[0-9]*', '**/dotgothic16-[0-9]*', ...(supabase ? [] : ['**/supabase-*.js'])],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>

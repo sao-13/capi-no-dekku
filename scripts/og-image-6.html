@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Share image option 6: retro desktop window. Renders to public/og-options/og-6.png. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../node_modules/@fontsource/dotgothic16/index.css" />
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #f3ead8; }
+      body { font-family: 'DotGothic16', monospace; color: #2b2620; }
+      canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+      .wall { position: absolute; left: 0; top: 0; width: 1536px; height: 864px; image-rendering: pixelated; }
+      .card { position: absolute; box-sizing: border-box; background: #f6efdf; border: 6px solid #4a2c1e; box-shadow: 12px 12px 0 #4a2c1e; }
+      p, h1 { margin: 0; font-weight: 400; }
+      h1 { line-height: 1; white-space: nowrap; }
+      .ja { color: #8f442b; letter-spacing: 0.08em; }
+      .tag { color: #4f473d; line-height: 1.35; }
+      body { background: #b9c9a8; }
+      .title { position: absolute; left: 120px; top: 84px; width: 960px; text-align: center; font-size: 30px; line-height: 48px; color: #f6efdf; }
+      .title span { background: #34405e; padding: 0 20px; display: inline-block; }
+      .copy { position: absolute; left: 144px; top: 190px; }
+      .ja { font-size: 34px; } h1 { font-size: 80px; margin: 8px 0 22px; } .tag { font-size: 28px; }
+      .btn { position: absolute; left: 144px; top: 444px; box-sizing: border-box; width: 264px; height: 72px; line-height: 60px; text-align: center; font-size: 32px; background: #e9e3d2; border: 6px solid #4a2c1e; box-shadow: 6px 6px 0 #4a2c1e; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" width="1200" height="630"></canvas>
+    <p class="title"><span>capiのデッキ</span></p>
+    <div class="copy"><p class="ja">カピのデッキ</p><h1>Capi's Deck</h1><p class="tag">Make cards. Review them.<br />Keep Capi company.</p></div>
+    <div class="btn">Review</div>
+    <script src="og-kit.js"></script>
+    <script>
+      const bg = layer();
+      rect(bg, 0, 0, W, H, '#b9c9a8');
+      for (let y = 0; y < H; y += 3) for (let x = (y / 3) % 2 ? 0 : 3; x < W; x += 6) set(bg, x, y, '#a8ba97');
+      stamp(bg);
+      const shadow = layer(); rect(shadow, 15, 13, 174, 84, C.k); stamp(shadow);
+      box(12, 10, 174, 84, C.page, C.k);
+      const bar = layer();
+      rect(bar, 12, 10, 174, 16, '#34405e'); rect(bar, 12, 26, 174, 1, C.k);
+      for (const y of [14, 17, 20]) { rect(bar, 26, y, 38, 1, '#c9cfe2'); rect(bar, 134, y, 48, 1, '#c9cfe2'); }
+      stamp(bar);
+      box(16, 15, 6, 6, C.page, C.k);
+      // Capi on a shelf inside the window
+      drawCapi(22, 4);
+      box(128, 84, 58, 3, C.woodTop);
+      box(138, 74, 36, 9, C.red); box(140, 73, 15, 8, C.page); box(157, 73, 15, 8, C.page);
+      for (const y of [75, 77, 79]) { const L = layer(); rect(L, 142, y, 11, 1, C.line); rect(L, 159, y, 11, 1, C.line); stamp(L); }
+      for (const x of [141, 171]) { const L = layer(); ellipse(L, x, 75, 2.5, 2, C.d); outline(L, C.k); stamp(L); }
+      drawTomato(109, 69);
+      render();
+    </script>
+  </body>
+</html>

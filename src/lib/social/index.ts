@@ -586,9 +586,15 @@ export const friendInviteLink = (code: string) => `${origin()}/friends?add=${enc
 export const circleInviteLink = (token: string) => `${origin()}/friends?join=${token}`;
 export const shareLink = (token: string) => `${origin()}/share/${token}`;
 
+/** A random `s` on this site's links, so each copy can show a different share picture (middleware.ts). */
+export function freshLink(text: string, base = origin()): string {
+  if (!base || !text.startsWith(`${base}/`)) return text;
+  return `${text}${text.includes('?') ? '&' : '?'}s=${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export async function copyText(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(freshLink(text));
     showToast('Copied.');
     return true;
   } catch {

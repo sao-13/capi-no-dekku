@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Share image option 3: late night study. Renders to public/og-options/og-3.png. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../node_modules/@fontsource/dotgothic16/index.css" />
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #f3ead8; }
+      body { font-family: 'DotGothic16', monospace; color: #2b2620; }
+      canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+      .wall { position: absolute; left: 0; top: 0; width: 1536px; height: 864px; image-rendering: pixelated; }
+      .card { position: absolute; box-sizing: border-box; background: #f6efdf; border: 6px solid #4a2c1e; box-shadow: 12px 12px 0 #4a2c1e; }
+      p, h1 { margin: 0; font-weight: 400; }
+      h1 { line-height: 1; white-space: nowrap; }
+      .ja { color: #8f442b; letter-spacing: 0.08em; }
+      .tag { color: #4f473d; line-height: 1.35; }
+      .wall { left: -168px; top: -60px; }
+      .card { left: 48px; top: 44px; width: 540px; padding: 24px 36px 28px; background: #2c2438; border-color: #f0c98a; box-shadow: 12px 12px 0 #120d18; color: #f6efdf; }
+      .ja { font-size: 34px; color: #f0c98a; } h1 { font-size: 76px; margin: 4px 0 12px; } .tag { font-size: 28px; color: #d9d0e0; }
+    </style>
+  </head>
+  <body>
+    <img class="wall" src="../public/wallpapers/night.png" alt="" />
+    <canvas id="c" width="1200" height="630"></canvas>
+    <div class="card"><p class="ja">夜の勉強</p><h1>Capi's Deck</h1><p class="tag">One more card<br />before bed.</p></div>
+    <script src="og-kit.js"></script>
+    <script>
+      drawCapi(8, 0);
+      // Desk
+      const desk = layer();
+      rect(desk, 0, 74, W, 4, '#9c6a42'); rect(desk, 0, 74, W, 1, '#d8a677'); rect(desk, 0, 78, W, 27, '#5a3b2a'); rect(desk, 0, 78, W, 1, '#3a2418');
+      for (const y of [87, 96]) for (let x = 0; x < W; x++) if ((x + y) % 23 < 15) set(desk, x, y, '#4a2f20');
+      stamp(desk);
+      // Open book
+      box(125, 66, 35, 10, C.red); box(127, 65, 15, 9, C.page); box(143, 65, 15, 9, C.page);
+      for (const y of [67, 69, 71]) { const L = layer(); rect(L, 129, y, 11, 1, C.line); rect(L, 145, y, 11, 1, C.line); stamp(L); }
+      for (const x of [128, 157]) { const L = layer(); ellipse(L, x, 66, 2.5, 2, C.d); outline(L, C.k); stamp(L); }
+      // Desk lamp
+      box(180, 72, 14, 2, C.green); box(186, 48, 2, 24, C.green); box(174, 46, 12, 2, C.green);
+      const shade = layer();
+      for (let j = 0; j < 8; j++) rect(shade, 170 - j, 48 + j, 10 + j * 2, 1, C.mustard);
+      outline(shade, C.ink); rect(shade, 164, 55, 22, 1, '#fff1bf'); stamp(shade);
+      // Mug and steam
+      const mug = layer(); roundRect(mug, 100, 65, 10, 9, 1, C.cream); ring(mug, 111, 69, 3, C.cream); outline(mug, C.ink); rect(mug, 100, 68, 10, 2, C.pot); stamp(mug);
+      const steam = layer(); [[103,62],[104,61],[104,60],[103,59],[106,61],[107,60],[107,59],[106,58]].forEach(([x,y]) => set(steam,x,y,C.steam)); stamp(steam);
+      drawTomato(20, 56);
+      render();
+    </script>
+  </body>
+</html>

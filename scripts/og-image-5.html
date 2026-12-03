@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Share image option 5: giant flashcard. Renders to public/og-options/og-5.png. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../node_modules/@fontsource/dotgothic16/index.css" />
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #f3ead8; }
+      body { font-family: 'DotGothic16', monospace; color: #2b2620; }
+      canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+      .wall { position: absolute; left: 0; top: 0; width: 1536px; height: 864px; image-rendering: pixelated; }
+      .card { position: absolute; box-sizing: border-box; background: #f6efdf; border: 6px solid #4a2c1e; box-shadow: 12px 12px 0 #4a2c1e; }
+      p, h1 { margin: 0; font-weight: 400; }
+      h1 { line-height: 1; white-space: nowrap; }
+      .ja { color: #8f442b; letter-spacing: 0.08em; }
+      .tag { color: #4f473d; line-height: 1.35; }
+      body { background: #34405e; }
+      .face { position: absolute; left: 150px; top: 276px; width: 900px; text-align: center; }
+      .ja { font-size: 32px; } h1 { font-size: 100px; margin: 10px 0 18px; } .tag { font-size: 30px; }
+      .tag b { font-weight: 400; background: #f2d675; padding: 0 10px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" width="1200" height="630"></canvas>
+    <div class="face"><p class="ja">カピのデッキ</p><h1>Capi's Deck</h1><p class="tag">Remember it with <b>[ . . . ]</b> repetition.</p></div>
+    <script src="og-kit.js"></script>
+    <script>
+      const bg = layer();
+      rect(bg, 0, 0, W, H, '#34405e');
+      for (let y = 3; y < H; y += 6) for (let x = (y / 6) % 2 ? 6 : 3; x < W; x += 6) set(bg, x, y, '#44527a');
+      stamp(bg);
+      // Capi peeks over the top of the card
+      drawCapi(-34, -19);
+      // Stack of cards
+      box(30, 44, 150, 54, '#c8694a'); box(25, 40, 150, 54, C.mustard);
+      box(21, 36, 156, 56, C.page);
+      const rule = layer(); rect(rule, 26, 41, 146, 1, C.red); stamp(rule);
+      for (const x of [88, 115]) { const L = layer(); ellipse(L, x, 36, 3.5, 2.5, C.d); outline(L, C.k); stamp(L); }
+      render();
+    </script>
+  </body>
+</html>

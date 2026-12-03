@@ -96,17 +96,19 @@ export function Today() {
         </button>
       </div>
 
-      <section className="panel home-activity" aria-labelledby="activity-heading">
-        <div className="home-activity-head">
-          <h2 id="activity-heading" className="home-title">
-            Activity
-          </h2>
-          <Link to="/progress" className="section-aside">
-            Accuracy and calendar
-          </Link>
-        </div>
+      <section className="home-activity" aria-labelledby="activity-heading">
         <SpeechBubble className="home-bubble doodle">{streakLine(streak.current, streak.studiedToday)}</SpeechBubble>
-        <MonthActivity activity={activity} start={start} today={today} />
+        <MonthActivity
+          activity={activity}
+          start={start}
+          today={today}
+          titleId="activity-heading"
+          footer={
+            <Link to="/progress" className="act-link">
+              Accuracy and calendar
+            </Link>
+          }
+        />
       </section>
     </div>
   );

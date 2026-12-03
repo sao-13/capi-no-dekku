@@ -1,118 +1,124 @@
-.month-activity {
+/* Home activity: a retro title-bar window (like the timer and sticky notes) in the note-bar blue. */
+
+.act-window {
+  border: 2px solid var(--sidebar-line);
+  border-radius: var(--r-md);
+  /* The body follows the see-through slider like every Home panel, so the wallpaper still shows. */
+  background: var(--panel);
+  backdrop-filter: blur(var(--panel-blur));
+  box-shadow: 6px 8px 0 rgb(0 0 0 / 0.25);
+  color: var(--text);
+  overflow: hidden;
+  --muted: var(--panel-muted);
+}
+
+.act-bar {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  /* Room on the right for the streak bubble that sits over the bar. */
+  padding: 0 200px 0 var(--s2);
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+}
+
+.act-bar-title {
+  margin: 0;
+  font-family: var(--font-cute);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--note-bar-ink);
+}
+
+.act-bar-title span {
+  margin-left: var(--s1);
+  opacity: 0.85;
+}
+
+.act-bar-title span::before {
+  content: '· ';
+}
+
+.act-body {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--s3);
+  gap: var(--s3) var(--s4);
+  padding: var(--s3);
 }
 
-/* Seven days to a row, first day top left. Tiles share the controls' crisp ink edge. */
-.month-grid {
+/* Seven days to a row, the learner's first day top left. */
+.act-grid {
   display: grid;
-  grid-template-columns: repeat(7, 32px);
-  grid-auto-rows: 32px;
+  grid-template-columns: repeat(7, 40px);
+  grid-auto-rows: 40px;
   gap: var(--s1);
-  padding: var(--s1);
-  margin: calc(var(--s1) * -1);
+  width: max-content;
+  padding: var(--s-half);
+  margin: calc(var(--s-half) * -1);
   border-radius: var(--r-control);
 }
 
-.month-cell,
-.month-swatch {
-  display: block;
+.act-cell,
+.act-swatch {
   border: 2px solid var(--ink);
   border-radius: var(--r-control);
-  background: var(--heat-0);
+  background: var(--act-0);
 }
 
-.month-cell.level-1,
-.month-swatch.level-1 {
-  background: var(--heat-1);
+.act-cell {
+  display: block;
+  padding: 2px 4px;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--text);
 }
 
-.month-cell.level-2,
-.month-swatch.level-2 {
-  background: var(--heat-2);
+.act-cell.level-1,
+.act-swatch.level-1 {
+  background: var(--act-1);
 }
 
-.month-cell.level-3,
-.month-swatch.level-3 {
-  background: var(--heat-3);
+.act-cell.level-2,
+.act-swatch.level-2 {
+  background: var(--act-2);
 }
 
-.month-cell.level-4,
-.month-swatch.level-4 {
-  background: var(--heat-4);
+.act-cell.level-3,
+.act-swatch.level-3 {
+  background: var(--act-3);
+}
+
+.act-cell.level-4,
+.act-swatch.level-4 {
+  background: var(--act-4);
+}
+
+.act-cell.level-3,
+.act-cell.level-4 {
+  color: var(--bg);
 }
 
 /* Days still to come: an empty dotted slot, like a disabled control. */
-.month-cell.is-ahead {
+.act-cell.is-ahead {
   border-style: dotted;
   border-color: var(--muted);
   background: var(--bg);
+  color: var(--muted);
 }
 
-.month-cell.is-today {
-  box-shadow: 2px 2px 0 var(--ink);
+.act-cell.is-today {
+  box-shadow: 3px 3px 0 var(--ink);
+  font-weight: 700;
 }
 
-.month-cell.is-active {
+.act-cell.is-active {
   outline: 2px dotted var(--focus-ink);
   outline-offset: 2px;
 }
 
-.month-side {
-  display: grid;
-  gap: var(--s2);
-  flex: 1 1 240px;
-  min-width: 0;
-}
-
-.month-range {
-  margin: 0;
-  font-weight: 600;
-}
-
-.month-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  margin: 0;
-}
-
-.month-facts div {
-  display: grid;
-  gap: var(--s-half);
-  min-width: 88px;
-  padding: var(--s1) var(--s2);
-  border: 2px solid var(--ink);
-  border-radius: var(--r-control);
-  background: var(--bg);
-}
-
-.month-facts dt {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-
-.month-facts dd {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.month-facts dd .muted {
-  font-size: var(--fs-sm);
-  font-weight: 400;
-}
-
-.month-readout {
-  margin: 0;
-  min-height: 1.5em;
-  font-size: var(--fs-sm);
-}
-
-.month-legend {
+.act-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -124,13 +130,106 @@
   color: var(--muted);
 }
 
-.month-legend li {
+.act-legend li {
   display: inline-flex;
   align-items: center;
+  gap: var(--s-half);
+}
+
+.act-swatch {
+  width: 16px;
+  height: 16px;
+}
+
+.act-side {
+  display: grid;
+  gap: var(--s2);
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.act-range {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* Label .......... value, like a receipt. */
+.act-facts {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+}
+
+.act-facts div {
+  display: flex;
+  align-items: baseline;
   gap: var(--s1);
 }
 
-.month-swatch {
-  width: 16px;
-  height: 16px;
+.act-facts dt {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.act-facts dt::after {
+  content: '';
+  flex: 1;
+  border-bottom: 2px dotted var(--border);
+}
+
+.act-facts dd {
+  margin: 0;
+  font-family: var(--font-cute);
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.act-facts small {
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* The day readout sits in a sunken field, like the app's text boxes. */
+.act-readout {
+  margin: 0;
+  min-height: 40px;
+  padding: var(--s1) 12px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: var(--bg);
+  box-shadow: inset 2px 2px 0 var(--field-shade);
+  font-size: var(--fs-sm);
+}
+
+a.act-link {
+  justify-self: start;
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 860px) {
+  .act-bar {
+    padding-right: var(--s2);
+  }
+
+  .act-body {
+    padding: var(--s2);
+  }
+}
+
+@media (max-width: 380px) {
+  .act-grid {
+    grid-template-columns: repeat(7, 36px);
+    grid-auto-rows: 36px;
+  }
+}
+
+:root[data-fluff='off'] .act-window {
+  backdrop-filter: none;
+  box-shadow: none;
 }

@@ -97,20 +97,9 @@
   position: relative;
 }
 
-.home-activity-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s2);
-  padding-right: 190px;
-}
-
-.home-activity-head .home-title {
-  margin-bottom: var(--s2);
-}
-
 .home-bubble {
   position: absolute;
+  z-index: 1;
   right: -26px;
   top: -36px;
 }
@@ -148,10 +137,6 @@ a.section-aside:hover {
   .tomato-glass svg {
     width: 24px;
     height: auto;
-  }
-
-  .home-activity-head {
-    padding-right: 0;
   }
 
   .home-bubble {

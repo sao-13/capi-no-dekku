@@ -57,6 +57,16 @@
   --ink: color-mix(in srgb, var(--text) 88%, var(--bg));
   --focus-ink: var(--ink);
 
+  /*
+    Home activity squares: the dusty note-bar blue, stepped from plain --bg up to --act-top (set per theme).
+    Levels 0-2 carry --text, 3-4 carry --bg; every pairing clears 4.5:1 in all three themes.
+  */
+  --act-0: var(--bg);
+  --act-1: color-mix(in srgb, var(--act-top) 30%, var(--bg));
+  --act-2: color-mix(in srgb, var(--act-top) 55%, var(--bg));
+  --act-3: var(--act-top);
+  --act-4: color-mix(in srgb, var(--act-top) 60%, var(--text));
+
   --dur: 180ms;
   --ease: ease;
 
@@ -123,6 +133,7 @@
   /* Sticky note title bar: a flat dusty blue, with ink that clears 4.5:1 on it. */
   --note-bar: #44596e;
   --note-bar-ink: #f2ebdd; /* 6.1:1 on --note-bar */
+  --act-top: #7f99b3;
   /* Activity grid: one hue, validated as an ordinal ramp against --bg (light end >= 2:1). */
   --heat-0: #2e2923;
   --heat-1: #6e4532;
@@ -173,6 +184,7 @@
   --count-due: #3f5f25;
   --note-bar: #4d6580;
   --note-bar-ink: #f1ecdf; /* 5.1:1 on --note-bar */
+  --act-top: var(--note-bar);
   --heat-0: #ddd4c0;
   --heat-1: #d8967a;
   --heat-2: #c27352;
@@ -231,6 +243,7 @@
   --count-due: #a5bb82;
   --note-bar: #2f3f4f;
   --note-bar-ink: #e6dccb; /* 7.95:1 on --note-bar */
+  --act-top: #6a849c;
   --heat-0: #1c1814;
   --heat-1: #4a3022;
   --heat-2: #6e4430;

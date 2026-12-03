@@ -1,6 +1,6 @@
 import './MonthActivity.css';
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
-import { addDays, formatLongDate, formatShortDate, plural } from '../lib/dates';
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { addDays, formatLongDate, formatShortDate, parseDay, plural } from '../lib/dates';
 import { HEAT_LEVELS, activityMonth, heatLevel, type DayActivity } from '../lib/stats';
 import type { DayKey } from '../lib/types';
 
@@ -14,13 +14,16 @@ interface Props {
   /** The learner's first day (see `activityStart`); null before they make anything. */
   start: DayKey | null;
   today: DayKey;
+  titleId: string;
+  /** Shown under the facts, such as a link to the full history. */
+  footer?: ReactNode;
 }
 
 /**
- * One month of days, seven to a row, read left to right from the day the learner began.
- * Hover or arrow keys read a day out; the grid is one tab stop.
+ * A retro window holding one month of days, seven to a row, read left to right from the day the
+ * learner began. Hover or arrow keys read a day out; the grid is one tab stop.
  */
-export function MonthActivity({ activity, start, today }: Props) {
+export function MonthActivity({ activity, start, today, titleId, footer }: Props) {
   const liveId = useId();
   const { month, days } = useMemo(() => activityMonth(start ?? today, today), [start, today]);
   const first = days[0];
@@ -62,73 +65,91 @@ export function MonthActivity({ activity, start, today }: Props) {
   const readDay = active ?? today;
 
   return (
-    <div className="month-activity">
-      <div
-        className="month-grid"
-        role="group"
-        tabIndex={0}
-        aria-label={`Study activity for month ${month}, ${formatLongDate(first)} to ${formatLongDate(last)}: ${plural(totals.studied, 'day')} studied, ${plural(totals.cards, 'card')} in all. Use the arrow keys to read each day.`}
-        aria-describedby={liveId}
-        onKeyDown={onKeyDown}
-        onFocus={() => setActive(cursor)}
-        onBlur={() => {
-          setActive(null);
-          setUsingKeys(false);
-        }}
-        onMouseLeave={() => !usingKeys && setActive(null)}
-      >
-        {days.map((day) =>
-          day > today ? (
-            <span key={day} className="month-cell is-ahead" aria-hidden="true" />
-          ) : (
-            <span
-              key={day}
-              className={`month-cell level-${heatLevel(activity.get(day)?.count ?? 0)}${day === today ? ' is-today' : ''}${active === day ? ' is-active' : ''}`}
-              onMouseEnter={() => {
-                setUsingKeys(false);
-                setActive(day);
-              }}
-              aria-hidden="true"
-            />
-          ),
-        )}
+    <div className="act-window">
+      <div className="act-bar">
+        <h2 id={titleId} className="act-bar-title">
+          Activity<span>Month {month}</span>
+        </h2>
       </div>
 
-      <div className="month-side">
-        <p className="month-range">
-          Month {month} <span className="muted">· {formatShortDate(first)} – {formatShortDate(last)}</span>
-        </p>
-        <dl className="month-facts">
-          <div>
-            <dt>Day</dt>
-            <dd>
-              {dayNumber} <span className="muted">of {days.length}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Days studied</dt>
-            <dd>{totals.studied}</dd>
-          </div>
-          <div>
-            <dt>Cards</dt>
-            <dd>{totals.cards}</dd>
-          </div>
-        </dl>
-        <p className="month-readout" aria-hidden="true">
-          {describeDay(readDay, activity.get(readDay))}
-        </p>
-        <p id={liveId} className="visually-hidden" aria-live="polite">
-          {usingKeys && active ? describeDay(active, activity.get(active)) : ''}
-        </p>
-        <ul className="month-legend" aria-label="Shade key">
-          {HEAT_LEVELS.map((level, i) => (
-            <li key={level.short}>
-              <span className={`month-swatch level-${i}`} aria-hidden="true" />
-              {level.short}
-            </li>
-          ))}
-          <li>cards a day</li>
-        </ul>
+      <div className="act-body">
+        <div
+          className="act-grid"
+          role="group"
+          tabIndex={0}
+          aria-label={`Study activity for month ${month}, ${formatLongDate(first)} to ${formatLongDate(last)}: ${plural(totals.studied, 'day')} studied, ${plural(totals.cards, 'card')} in all. Use the arrow keys to read each day.`}
+          aria-describedby={liveId}
+          onKeyDown={onKeyDown}
+          onFocus={() => setActive(cursor)}
+          onBlur={() => {
+            setActive(null);
+            setUsingKeys(false);
+          }}
+          onMouseLeave={() => !usingKeys && setActive(null)}
+        >
+          {days.map((day) => {
+            const date = parseDay(day).getDate();
+            if (day > today) {
+              return (
+                <span key={day} className="act-cell is-ahead" aria-hidden="true">
+                  {date}
+                </span>
+              );
+            }
+            const level = heatLevel(activity.get(day)?.count ?? 0);
+            return (
+              <span
+                key={day}
+                className={`act-cell level-${level}${day === today ? ' is-today' : ''}${active === day ? ' is-active' : ''}`}
+                onMouseEnter={() => {
+                  setUsingKeys(false);
+                  setActive(day);
+                }}
+                aria-hidden="true"
+              >
+                {date}
+              </span>
+            );
+          })}
+        </div>
+
+        <div className="act-side">
+          <p className="act-range">
+            {formatShortDate(first)} – {formatShortDate(last)}
+          </p>
+          <dl className="act-facts">
+            <div>
+              <dt>Day</dt>
+              <dd>
+                {dayNumber} <small>of {days.length}</small>
+              </dd>
+            </div>
+            <div>
+              <dt>Days studied</dt>
+              <dd>{totals.studied}</dd>
+            </div>
+            <div>
+              <dt>Cards</dt>
+              <dd>{totals.cards}</dd>
+            </div>
+          </dl>
+          <p className="act-readout" aria-hidden="true">
+            {describeDay(readDay, activity.get(readDay))}
+          </p>
+          <p id={liveId} className="visually-hidden" aria-live="polite">
+            {usingKeys && active ? describeDay(active, activity.get(active)) : ''}
+          </p>
+          <ul className="act-legend" aria-label="Shade key, cards a day">
+            <li aria-hidden="true">Cards a day</li>
+            {HEAT_LEVELS.map((level, i) => (
+              <li key={level.short}>
+                <span className={`act-swatch level-${i}`} aria-hidden="true" />
+                {level.short}
+              </li>
+            ))}
+          </ul>
+          {footer}
+        </div>
       </div>
     </div>
   );

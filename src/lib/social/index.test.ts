@@ -305,6 +305,7 @@ describe('links', () => {
     const { extractToken, cleanCode, isToken } = await socialFor({ status: 'guest' });
     const token = 'ab'.repeat(32);
     expect(extractToken(`https://example.com/friends?join=${token}`)).toBe(token);
+    expect(extractToken(`https://example.com/join/${token}?s=k3x9q`)).toBe(token);
     expect(extractToken(`  ${token.toUpperCase()} `)).toBe(token);
     expect(extractToken('https://example.com/friends?join=abc')).toBeNull();
     expect(extractToken(`${token}0`)).toBeNull();

@@ -189,7 +189,8 @@ export type SignInResult = { ok: true } | { ok: false; reason: LinkFailure };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function sendSignInLink(email: string): Promise<SignInResult> {
+/** `returnTo` is a path on this site (e.g. a circle invite); the link opens the site root without one. */
+export async function sendSignInLink(email: string, returnTo?: string): Promise<SignInResult> {
   const trimmed = email.trim();
   if (trimmed.length > 254 || !EMAIL.test(trimmed)) return { ok: false, reason: 'invalid_email' };
   if (!client) return { ok: false, reason: 'other' };
@@ -198,7 +199,8 @@ export async function sendSignInLink(email: string): Promise<SignInResult> {
   const name = getProfile().displayName.trim();
   try {
     // The site root: no callback route needed, and the service worker's fallback serves it offline.
-    return await client.sendMagicLink(trimmed, { redirectTo: location.origin, ...(name ? { displayName: name } : {}) });
+    const path = returnTo && /^\/[^/\\]/.test(returnTo) ? returnTo : '';
+    return await client.sendMagicLink(trimmed, { redirectTo: location.origin + path, ...(name ? { displayName: name } : {}) });
   } catch {
     return { ok: false, reason: 'other' };
   }

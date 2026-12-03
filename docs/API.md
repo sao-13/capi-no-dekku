@@ -103,7 +103,7 @@ interface AuthClient {
 type Account = { status: 'unavailable' } | { status: 'guest' } | { status: 'signed-in'; userId: string; email: string };
 useAccount(): Account; getAccount(): Account
 initAuth(options?: { client?: AuthClient | null }): Promise<void>   // main.tsx, after the render; tests pass a client
-sendSignInLink(email): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rate_limited' | 'invalid_email' | 'other' }>
+sendSignInLink(email, returnTo?): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rate_limited' | 'invalid_email' | 'other' }>
 signOut(): Promise<void>
 saveDisplayName(name): Promise<{ ok: true } | { ok: false; message }>   // signed in: profile row first, then local
 requireAccount(): { allowed: true } | { allowed: false; reason: 'guest' | 'unavailable' | 'offline' }
@@ -171,7 +171,7 @@ configureSocialApi(factory | null)            // tests; null = choose from the e
 // saveUsername (blank clears it and turns search off), createCircle(name, style), updateCircle, loadCircle, loadCircleBoard (by todayKey()), loadCircleDecks,
 // shareDeckToCircle, unshareCircleDeck, getCircleDeck, rotateCircleInvite, joinCircle (+ the circle's name), leaveCircle, removeCircleMember, refreshShares, createDeckShare, revokeDeckShare, getSharedDeck, submitReport
 formatSavedAt(savedAt, now); savePendingLink(kind, value) /* guests only */; getPendingLink(); clearPendingLink()
-extractToken(text); cleanCode(raw); isToken(t); friendInviteLink(code); circleInviteLink(token); shareLink(token); copyText(text)
+extractToken(text); cleanCode(raw); isToken(t); friendInviteLink(code); circleInviteLink(token) (`/join/<token>`); shareLink(token); copyText(text)
 ```
 - API choice, lazy and per user id (reset when the account changes; a missing API is never kept): supabase with a client -> `SupabaseSocial`; fake in DEV -> one `FakeSocialServer` over `getFakeServer()` from `auth.ts` (persisted under `margin:fake-social`, the profile named with `shownName()`); otherwise none.
 - Guests and `unavailable` never call anything. Offline, actions fail at once with "You’re offline. Try again when you’re back online." and refreshes keep what is shown.

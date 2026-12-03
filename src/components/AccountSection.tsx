@@ -121,7 +121,8 @@ function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
   );
 }
 
-function SignInForm() {
+/** `returnTo`: the path the email's link opens (the site root when left out). */
+export function SignInForm({ heading = 'Sign in to back up and sync your decks', returnTo }: { heading?: string; returnTo?: string }) {
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +133,7 @@ function SignInForm() {
     event.preventDefault();
     setSending(true);
     setError(null);
-    const result = await sendSignInLink(email);
+    const result = await sendSignInLink(email, returnTo);
     setSending(false);
     if (result.ok) setSent(true);
     else {
@@ -143,7 +144,7 @@ function SignInForm() {
 
   return (
     <form className="field account-form" onSubmit={send} noValidate aria-labelledby={`${id}-heading`}>
-      <h3 id={`${id}-heading`}>Sign in to back up and sync your decks</h3>
+      <h3 id={`${id}-heading`}>{heading}</h3>
       <label className="field-label" htmlFor={`${id}-email`}>
         Email
       </label>

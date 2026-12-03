@@ -583,7 +583,8 @@ export function cleanCode(raw: string | null): string | null {
 
 const origin = () => (typeof location === 'undefined' ? '' : location.origin);
 export const friendInviteLink = (code: string) => `${origin()}/friends?add=${encodeURIComponent(code)}`;
-export const circleInviteLink = (token: string) => `${origin()}/friends?join=${token}`;
+// Links shared before /join existed (`/friends?join=`) still work on the Friends page.
+export const circleInviteLink = (token: string) => `${origin()}/join/${token}`;
 export const shareLink = (token: string) => `${origin()}/share/${token}`;
 
 /** A random `s` on this site's links, so each copy can show a different share picture (middleware.ts). */

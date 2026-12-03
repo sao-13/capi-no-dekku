@@ -17,6 +17,7 @@ const Progress = lazy(() => import('./pages/Progress').then((m) => ({ default: m
 const Studio = lazy(() => import('./pages/Studio').then((m) => ({ default: m.Studio })));
 const Friends = lazy(() => import('./pages/Friends').then((m) => ({ default: m.Friends })));
 const SharedDeck = lazy(() => import('./pages/SharedDeck').then((m) => ({ default: m.SharedDeck })));
+const JoinCircle = lazy(() => import('./pages/JoinCircle').then((m) => ({ default: m.JoinCircle })));
 const Customize = lazy(() => import('./pages/Customize').then((m) => ({ default: m.Customize })));
 
 const Welcome = lazy(() => import('./pages/Welcome').then((m) => ({ default: m.Welcome })));
@@ -50,6 +51,7 @@ export function App() {
           <Route path="import" element={<Navigate to="/studio" replace />} />
           <Route path="friends" element={<Friends />} />
           <Route path="share/:token" element={<SharedDeck />} />
+          <Route path="join/:token" element={<JoinCircle />} />
           <Route path="customize" element={<Customize />} />
           <Route path="*" element={<NotFound />} />
         </Route>

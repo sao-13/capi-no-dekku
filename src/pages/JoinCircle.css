@@ -1,0 +1,36 @@
+.join {
+  max-width: 640px;
+}
+
+.join-card {
+  gap: var(--s2);
+  padding: var(--s4);
+}
+
+.join-card h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-xl);
+}
+
+.join-capy {
+  justify-self: start;
+}
+
+.join-signin {
+  margin-top: var(--s1);
+}
+
+/* The navy card's own ink would make the error the same colour as the text; it sits on paper instead. */
+.join-error {
+  justify-self: start;
+  padding: 4px var(--s1);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--paper-danger);
+}
+
+:root[data-fluff='off'] .join-capy {
+  display: none;
+}

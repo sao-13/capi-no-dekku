@@ -46,7 +46,7 @@ Dashboard > Authentication:
 
 Before switching the app to Supabase (morning checklist for step 6):
 
-- [ ] **URL Configuration:** Site URL and Redirect URLs include `http://localhost:5173` and `http://localhost:4173` (already done). Add the production origin when the app is deployed. The magic link returns to the site root, so no callback path is needed.
+- [ ] **URL Configuration:** Site URL and Redirect URLs include `http://localhost:5173` and `http://localhost:4173` (already done). Add the production origin when the app is deployed, as Site URL and as `https://your-domain/**` in Redirect URLs. The magic link usually returns to the site root; signing in from a circle invite returns to `/join/<token>`, which only works when the `/**` pattern is listed (otherwise Supabase sends people to the Site URL, and Friends offers the invite from `margin:social:pending`).
 - [ ] **Email provider** on, **Confirm email** on.
 - [ ] **Anonymous sign-ins off.** Anonymous users get the `authenticated` role, so they would pass every `to authenticated` policy.
 - [ ] **SMTP:** the built-in email sender is rate-limited (a few emails per hour, which shows up in the app as "Too many links were sent just now"). Set up custom SMTP before real use.

@@ -204,6 +204,12 @@ function SocialFriends({ offline }: { offline: boolean }) {
   const social = useSocial();
   const navigate = useNavigate();
   const params = useLinkParams();
+  // Set by the /join page after joining, so the new circle is the one shown.
+  const { state: routeState } = useLocation();
+  const [joinedId] = useState(() => {
+    const circleId = (routeState as { circleId?: unknown } | null)?.circleId;
+    return typeof circleId === 'string' ? circleId : null;
+  });
   useSocialAutoRefresh(true);
 
   const [live, setLive] = useState('');
@@ -323,6 +329,7 @@ function SocialFriends({ offline }: { offline: boolean }) {
         joinToken={joinToken}
         clearJoin={() => setJoinToken(null)}
         announce={announce}
+        joinedId={joinedId}
       />
 
       <Shares shares={social.shares} loaded={social.sharesLoaded} offline={offline} announce={announce} setConfirm={setConfirm} />
@@ -833,6 +840,7 @@ function Circles({
   joinToken,
   clearJoin,
   announce,
+  joinedId = null,
 }: {
   circles: CircleSummary[];
   loaded: boolean;
@@ -842,9 +850,20 @@ function Circles({
   joinToken: string | null;
   clearJoin: () => void;
   announce: (message: string) => void;
+  joinedId?: string | null;
 }) {
   const id = useId();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(joinedId);
+  const shownJoined = useRef(false);
+  // After joining from an invite link, bring the new circle into view once it has loaded.
+  useEffect(() => {
+    if (!joinedId || shownJoined.current || !circles.some((c) => c.id === joinedId)) return;
+    shownJoined.current = true;
+    // A frame later, so the layout's scroll-to-top on navigation has already run.
+    requestAnimationFrame(() =>
+      document.querySelector('.friends-circles')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+    );
+  }, [joinedId, circles]);
   const [form, setForm] = useState<'new' | 'join' | null>(null);
   const [name, setName] = useState('');
   const [style, setStyle] = useState<CircleStyle>({ color: 'rust', mascot: 'flower' });

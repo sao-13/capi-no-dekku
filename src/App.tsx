@@ -1,5 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
+import { beforeSendAnalytics } from './lib/analytics';
 import { Layout } from './components/Layout';
 import { FocusLayout } from './components/FocusLayout';
 import { Today } from './pages/Today';
@@ -31,6 +33,8 @@ export function App() {
   return (
     <BrowserRouter>
       <PwaUpdates />
+      {/* Set by hand: in a Vite app the auto mode can't tell dev from production. */}
+      <Analytics mode={import.meta.env.PROD ? 'production' : 'development'} debug={false} beforeSend={beforeSendAnalytics} />
       <RouteTitle />
       <CapiRain />
       <Routes>

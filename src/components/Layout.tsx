@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ChartLine, House, Layers, Palette, PenLine, Users, type LucideIcon } from 'lucide-react';
 import { Toasts } from './Toasts';
@@ -6,6 +7,7 @@ import { Pomodoro, TimerHost } from './Pomodoro';
 import { PopupHost } from './PopupHost';
 import { XpBadge } from './XpBadge';
 import { Capi } from './Capi';
+import { PageSkeleton } from './PageSkeleton';
 import { useRouteFocus } from '../lib/useRouteFocus';
 import './Layout.css';
 
@@ -69,10 +71,14 @@ export function Layout() {
           <StorageNotice />
           {frame === 'sheet' ? (
             <div className="sheet">
-              <Outlet />
+              <Suspense fallback={<PageSkeleton />}>
+                <Outlet />
+              </Suspense>
             </div>
           ) : (
-            <Outlet />
+            <Suspense fallback={<PageSkeleton />}>
+              <Outlet />
+            </Suspense>
           )}
         </div>
       </main>

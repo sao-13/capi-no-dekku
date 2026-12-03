@@ -78,6 +78,31 @@
   padding-bottom: var(--s3);
 }
 
+/* Landing page: no Capi, tape or pinned notes, and everything sits straight on a plain page. */
+:root[data-fluff='off'] .lp-lane,
+:root[data-fluff='off'] .lp-note::before,
+:root[data-fluff='off'] .lp-tape,
+:root[data-fluff='off'] .lp-note-hearts,
+:root[data-fluff='off'] .lp-note-files,
+:root[data-fluff='off'] .lp-ready-capy,
+:root[data-fluff='off'] .lp-brand svg {
+  display: none !important;
+}
+
+:root[data-fluff='off'] .lp {
+  background: var(--bg);
+}
+
+:root[data-fluff='off'] .lp-intro,
+:root[data-fluff='off'] .lp-window,
+:root[data-fluff='off'] .lp-list {
+  transform: none;
+}
+
+:root[data-fluff='off'] .lp-face {
+  transition: none;
+}
+
 /* Things only shown to serious users */
 .serious-only {
   display: none;
@@ -89,4 +114,8 @@
 
 :root[data-fluff='off'] .tomato:hover .tomato-art {
   transform: none;
+}
+
+:root[data-fluff='off'] .page-skeleton-bar {
+  animation: none;
 }

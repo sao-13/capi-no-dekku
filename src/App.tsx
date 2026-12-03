@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { FocusLayout } from './components/FocusLayout';
@@ -5,15 +6,20 @@ import { Today } from './pages/Today';
 import { Decks } from './pages/Decks';
 import { DeckDetail } from './pages/DeckDetail';
 import { Study } from './pages/Study';
-import { Quiz } from './pages/Quiz';
-import { Progress } from './pages/Progress';
-import { Studio } from './pages/Studio';
-import { Friends } from './pages/Friends';
-import { SharedDeck } from './pages/SharedDeck';
-import { Customize } from './pages/Customize';
 import { NotFound } from './pages/NotFound';
 import { PwaUpdates } from './components/PwaUpdates';
+import { CapiRain } from './components/CapiRain';
 import { useRouteTitle } from './lib/useRouteTitle';
+
+// Pages a first visit doesn't need download when first opened (the service worker still precaches them).
+const Quiz = lazy(() => import('./pages/Quiz').then((m) => ({ default: m.Quiz })));
+const Progress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.Progress })));
+const Studio = lazy(() => import('./pages/Studio').then((m) => ({ default: m.Studio })));
+const Friends = lazy(() => import('./pages/Friends').then((m) => ({ default: m.Friends })));
+const SharedDeck = lazy(() => import('./pages/SharedDeck').then((m) => ({ default: m.SharedDeck })));
+const Customize = lazy(() => import('./pages/Customize').then((m) => ({ default: m.Customize })));
+
+const Welcome = lazy(() => import('./pages/Welcome').then((m) => ({ default: m.Welcome })));
 
 function RouteTitle() {
   useRouteTitle();
@@ -25,7 +31,16 @@ export function App() {
     <BrowserRouter>
       <PwaUpdates />
       <RouteTitle />
+      <CapiRain />
       <Routes>
+        <Route
+          path="welcome"
+          element={
+            <Suspense fallback={null}>
+              <Welcome />
+            </Suspense>
+          }
+        />
         <Route element={<Layout />}>
           <Route index element={<Today />} />
           <Route path="decks" element={<Decks />} />

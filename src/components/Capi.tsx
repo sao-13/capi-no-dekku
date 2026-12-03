@@ -12,10 +12,8 @@ import './Capi.css';
 
 
 const SIZE = 96; // 24 px of art at 4x: whole multiples keep the pixels crisp
-const W = SIZE;
-const H = SIZE * (16 / 24);
 const SPEED = 20; // px per second, an amble
-const SURFACES = '.panel, .sheet, .session-done-card, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .cz-card, .deck-tile, .deck-start-tile, .filedrop, .mcq-option, .option, .fc-card';
+const SURFACES = '.panel, .sheet, .session-done-card, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .cz-card, .deck-tile, .deck-start-tile, .filedrop, .mcq-option, .option, .fc-card, .lp-window, .lp-intro, .lp-list, .lp-ready, .lp-perch';
 
 type Mode = 'walk' | 'idle' | 'sleep' | 'startled' | 'cheer' | 'held' | 'fall' | 'slide';
 
@@ -24,6 +22,13 @@ const CHEER_EVENT = 'capi:cheer';
 /** A happy hop from Capi, e.g. when a deck or quiz is finished. */
 export function cheerCapi() {
   window.dispatchEvent(new Event(CHEER_EVENT));
+}
+
+const SAY_EVENT = 'capi:say';
+
+/** Put a line in Capi's speech bubble. */
+export function sayCapi(text: string) {
+  window.dispatchEvent(new CustomEvent<string>(SAY_EVENT, { detail: text }));
 }
 
 const GRAVITY = 1900; // px/s²
@@ -35,22 +40,35 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = (pool: string[]) => pool[Math.floor(Math.random() * pool.length)] ?? '';
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The space Capi lives in: right of the sidebar, above the phone tab bar. Study and quiz have neither. */
-function world() {
+/** The space Capi lives in: right of the sidebar, above the phone tab bar. Study, quiz and the landing page have neither. */
+function world(h: number) {
   const narrow = window.innerWidth <= 860;
-  const solo = !!document.querySelector('.stage.is-solo');
+  const solo = !!document.querySelector('.stage.is-solo, .lp');
   // The sidebar's live right edge: 0 when it's hidden (phones, Card studio) or absent (study and quiz), and following it as it slides.
   const sidebar = document.querySelector('.sidebar')?.getBoundingClientRect();
-  return { left: Math.max(0, sidebar?.right ?? 0), right: window.innerWidth, ground: window.innerHeight - (narrow && !solo ? 66 : 0) - H };
+  return { left: Math.max(0, sidebar?.right ?? 0), right: window.innerWidth, ground: window.innerHeight - (narrow && !solo ? 66 : 0) - h };
 }
 
-export function Capi() {
+type CapiProps = {
+  /** Width in px; keep it a multiple of 24. */
+  size?: number;
+  /** Never naps: he starts out walking and keeps at it. */
+  awake?: boolean;
+  /** A block he starts on, if it's on screen. */
+  perch?: string;
+  /** Shown in his bubble whenever he has nothing else to say. */
+  motto?: string;
+};
+
+export function Capi(props: CapiProps) {
   const { capi, noFluff } = useSettings();
   if (!capi || noFluff) return null;
-  return <CapiPet />;
+  return <CapiPet key={props.size} {...props} />;
 }
 
-function CapiPet() {
+function CapiPet({ size = SIZE, awake = false, perch, motto }: CapiProps) {
+  const W = size;
+  const H = size * (16 / 24);
   const elRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLSpanElement>(null);
   const s = useRef({
@@ -88,10 +106,35 @@ function CapiPet() {
 
   // Start asleep somewhere along the ground. He's very sleepy.
   useEffect(() => {
-    const w = world();
-    s.current.x = rand(w.left + 40, w.right - W - 40);
-    s.current.y = w.ground;
-    setMode('sleep', rand(15000, 40000));
+    const w = world(H);
+    const st = s.current;
+    st.x = rand(w.left + 40, w.right - W - 40);
+    st.y = w.ground;
+    if (!awake) {
+      setMode('sleep', rand(15000, 40000));
+      return;
+    }
+    const place = () => {
+      const block = perch ? document.querySelector(perch) : null;
+      const r = block?.getBoundingClientRect();
+      const ground = world(H).ground;
+      if (!block || !r || r.top < 0 || r.top > ground || st.surface || st.grab.down || st.mode === 'fall') return;
+      st.surface = block;
+      st.x = r.left + (r.width - W) * 0.8;
+      st.y = r.top - H + 2;
+    };
+    place();
+    // Web fonts can still be shifting the page, which may bring the perch on screen a moment later.
+    void document.fonts.ready.then(place);
+    st.dir = -1;
+    setDir(-1);
+    setMode('walk', rand(6000, 12000));
+  }, []);
+
+  useEffect(() => {
+    const onSay = (e: Event) => say((e as CustomEvent<string>).detail);
+    window.addEventListener(SAY_EVENT, onSay);
+    return () => window.removeEventListener(SAY_EVENT, onSay);
   }, []);
 
   // A hop on cheerCapi(), waking him if asleep. Not while he's carried or in the air.
@@ -113,7 +156,7 @@ function CapiPet() {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const st = s.current;
-      const w = world();
+      const w = world(H);
 
       // Where are his feet supposed to be?
       let floor = w.ground;
@@ -214,7 +257,11 @@ function CapiPet() {
         st.x = Math.max(minX, Math.min(maxX, st.x));
         if (now > st.until) {
           // What next? Mostly naps.
-          if (st.mode === 'walk') {
+          if (awake) {
+            // A short pause between strolls, never a nap.
+            if (st.mode === 'walk') setMode('idle', rand(800, 2000));
+            else setMode('walk', rand(6000, 12000));
+          } else if (st.mode === 'walk') {
             if (Math.random() < 0.6) setMode('sleep', rand(20000, 50000));
             else setMode('idle', rand(2000, 5000));
           } else if (st.mode === 'idle' || st.mode === 'startled') {
@@ -349,7 +396,8 @@ function CapiPet() {
   return (
     <div
       ref={elRef}
-      className={`capi is-${mode}`}
+      className={`capi is-${mode}${size > SIZE ? ' is-big' : ''}`}
+      style={{ width: W, height: H }}
       role="button"
       tabIndex={0}
       aria-label={mode === 'sleep' ? 'Capi the capybara, asleep. Press to wake him.' : 'Capi the capybara. Press to say hi, or drag him somewhere.'}
@@ -360,7 +408,7 @@ function CapiPet() {
       onKeyDown={onKeyDown}
     >
       <span className="capi-body" ref={bodyRef} data-dir={dir}>
-        <PixelSprite rows={frame} palette={PALETTE} size={SIZE} />
+        <PixelSprite rows={frame} palette={PALETTE} size={size} />
       </span>
       {mode === 'sleep' && (
         <span className="capi-z" aria-hidden="true">
@@ -369,10 +417,12 @@ function CapiPet() {
           <span>Z</span>
         </span>
       )}
-      {bubble && (
+      {bubble ? (
         <span key={bubble.id} className="capi-bubble" aria-live="polite">
           {bubble.text}
         </span>
+      ) : (
+        motto && mode !== 'held' && mode !== 'fall' && <span className="capi-bubble">{motto}</span>
       )}
     </div>
   );

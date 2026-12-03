@@ -74,6 +74,12 @@
   }
 }
 
+/* The landing page's bigger Capi. */
+.capi.is-big .capi-bubble {
+  max-width: 240px;
+  font-size: var(--fs-sm);
+}
+
 .capi-z {
   position: absolute;
   left: 62px;

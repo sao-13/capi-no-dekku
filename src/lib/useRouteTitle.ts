@@ -4,6 +4,7 @@ import { useData } from './store';
 import { pageTitle, setRouteTitle } from './documentTitle';
 
 const STATIC: Record<string, string | undefined> = {
+  '/welcome': 'Welcome',
   '/decks': 'My decks',
   '/study': 'Study',
   '/studio': 'Card studio',

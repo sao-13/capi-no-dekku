@@ -1,0 +1,34 @@
+.page-skeleton {
+  display: grid;
+  gap: var(--s3);
+  width: 100%;
+}
+
+.page-skeleton-bar {
+  display: block;
+  border: 2px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  animation: page-skeleton-blink 1s steps(2, jump-none) infinite;
+}
+
+.page-skeleton-bar.is-title {
+  width: min(240px, 60%);
+  height: 40px;
+}
+
+.page-skeleton-bar.is-block {
+  height: 120px;
+}
+
+@keyframes page-skeleton-blink {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-skeleton-bar {
+    animation: none;
+  }
+}

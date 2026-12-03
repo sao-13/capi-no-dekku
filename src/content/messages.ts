@@ -80,6 +80,9 @@ export const CAPI_LANDED = ['@_@ dizzyâ€¦', 'ok that was kinda fun', 'my bonesâ€
 /** When you drop Capi somewhere after dragging him. */
 export const CAPI_DROPPED = ['wheee', 'new spot, nice', 'put me down gently!!', 'ok i live here now'];
 
+/** Landing page: what Capi says on "Coming from another app?". */
+export const CAPI_IMPORT = 'you can import cards from other apps yk!';
+
 /**
  * Capi's tips in the "Tutorial Cards | Chemistry" deck, one entry per card in the order they come
  * up: Basic, Reversed, Cloze, Multiple Choice, Type-in, Image. Each pair is

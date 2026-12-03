@@ -1,0 +1,529 @@
+/* Landing page (/welcome): a study desk with paper, retro windows and pinned notes. */
+
+.lp {
+  --lp-desk: color-mix(in srgb, var(--deck-2) 20%, color-mix(in srgb, var(--text) 12%, var(--surface-raised)));
+  --lp-shadow: 4px 4px 0 var(--ink);
+  min-height: 100vh;
+  overflow-x: clip;
+  background-color: var(--lp-desk);
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 16%, transparent) 1px, transparent 1.5px);
+  background-size: 8px 8px;
+}
+
+.lp main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s8);
+  width: min(100% - var(--s4), 1200px);
+  margin: 0 auto;
+  padding: var(--s6) 0 var(--s8);
+}
+
+.lp section[id],
+.lp div[id] {
+  scroll-margin-top: var(--s10);
+}
+
+.lp-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s1) var(--s2);
+  border-bottom: 2px solid var(--ink);
+  background: var(--bg);
+  font-family: var(--font-cute);
+  font-size: var(--fs-sm);
+}
+
+.lp-brand,
+.lp-nav nav,
+.lp-nav-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.lp-nav nav {
+  gap: var(--s3);
+}
+
+.lp-nav nav a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.lp-nav nav a:hover {
+  text-decoration: underline;
+}
+
+.lp-nav-end {
+  gap: var(--s3);
+  margin-left: auto;
+}
+
+.lp-nav-end .btn {
+  font-family: var(--font-sans);
+}
+
+/* Hero */
+.lp-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
+  gap: var(--s5);
+  align-items: start;
+}
+
+.lp-intro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s6) var(--s5) var(--s5);
+  border: 2px solid var(--ink);
+  background: repeating-linear-gradient(transparent 0 31px, var(--border) 31px 32px), var(--bg);
+  box-shadow: var(--lp-shadow);
+  transform: rotate(-0.6deg);
+}
+
+.lp-intro h1 {
+  font-size: var(--fs-2xl);
+}
+
+.lp-intro p {
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+
+.lp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+
+.lp-tape {
+  position: absolute;
+  top: -12px;
+  width: 80px;
+  height: 24px;
+  background: color-mix(in srgb, var(--deck-2) 35%, var(--bg));
+  opacity: 0.85;
+}
+
+.lp-tape-left {
+  left: 24px;
+  transform: rotate(-6deg);
+}
+
+.lp-tape-right {
+  right: 24px;
+  transform: rotate(4deg);
+}
+
+.lp-tape-top {
+  left: calc(50% - 40px);
+  transform: rotate(-3deg);
+}
+
+/* Windows */
+.lp-window {
+  position: relative;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  box-shadow: var(--lp-shadow);
+}
+
+.lp-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s-half) var(--s2);
+  border-bottom: 2px solid var(--ink);
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+  font-family: var(--font-cute);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.lp-bar::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ink);
+  background: var(--bg);
+}
+
+.lp-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3);
+}
+
+.lp-caption {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Demo card */
+.lp-demo {
+  transform: rotate(0.5deg);
+}
+
+.lp-flip {
+  display: grid;
+  min-height: 176px;
+  padding: 0;
+  border: 0;
+  background: none;
+  perspective: 1000px;
+  cursor: pointer;
+}
+
+.lp-face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: 2px 2px 0 var(--ink);
+  backface-visibility: hidden;
+  transition: transform 450ms var(--ease);
+}
+
+.lp-face-back {
+  transform: rotateY(-180deg);
+}
+
+.lp-flip.is-flipped .lp-face {
+  transform: rotateY(180deg);
+}
+
+.lp-flip.is-flipped .lp-face-back {
+  transform: rotateY(0deg);
+}
+
+.lp-question {
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  text-align: center;
+}
+
+.lp-hint {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.lp-ratings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s1);
+}
+
+.lp-ratings .btn {
+  padding: var(--s-half) var(--s1);
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.lp-good {
+  --btn-fg: var(--success);
+}
+
+/* Pinned notes */
+.lp-pinned {
+  position: relative;
+}
+
+.lp-note {
+  position: relative;
+  margin: 0;
+  padding: var(--s3) var(--s2) var(--s2);
+  border: 2px solid var(--ink);
+  box-shadow: var(--lp-shadow);
+  font-family: var(--font-cute);
+  line-height: 1.6;
+}
+
+.lp-note::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.lp-note-pink {
+  background: color-mix(in srgb, var(--deck-6) 40%, var(--bg));
+}
+
+.lp-note-yellow {
+  background: color-mix(in srgb, var(--deck-2) 40%, var(--bg));
+}
+
+.lp-note-hearts,
+.lp-note-files {
+  position: absolute;
+  z-index: 2;
+  top: -32px;
+  right: -8px;
+  width: 200px;
+}
+
+.lp-note-hearts {
+  transform: rotate(4deg);
+}
+
+.lp-note-files {
+  right: 32px;
+  transform: rotate(3deg);
+}
+
+/* Where Capi starts out */
+.lp-lane {
+  position: relative;
+  height: 192px;
+  margin: calc(var(--s4) * -1) 0;
+}
+
+.lp-perch {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+}
+
+/* Card studio */
+.lp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.lp-doc {
+  align-items: flex-start;
+  border-right: 2px solid var(--ink);
+  background: var(--bg);
+}
+
+.lp-file {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.lp-line {
+  width: 95%;
+  height: 8px;
+  background: var(--surface-raised);
+}
+
+.lp-line-short {
+  width: 85%;
+}
+
+.lp-line-shorter {
+  width: 70%;
+}
+
+.lp-doc mark {
+  background: color-mix(in srgb, var(--highlight) 35%, transparent);
+  color: var(--text);
+}
+
+.lp-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-half);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.lp-editor .input {
+  font-weight: 400;
+}
+
+/* Card types */
+.lp-types {
+  transform: rotate(0.3deg);
+}
+
+.lp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.lp-tabs .btn[aria-pressed='true'] {
+  --btn-bg: var(--note-bar);
+  --btn-fg: var(--note-bar-ink);
+}
+
+.lp-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  gap: var(--s3);
+  align-items: center;
+}
+
+.lp-sheet {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: var(--s3);
+  border: 2px solid var(--ink);
+  background: var(--bg);
+}
+
+/* Extras */
+.lp-extras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s4);
+  align-items: start;
+}
+
+.lp-tilt-left {
+  transform: rotate(-1.2deg);
+}
+
+.lp-tilt-right {
+  transform: rotate(1.2deg);
+}
+
+.lp-time {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: 'Pixelify Sans', var(--font-cute);
+  font-size: var(--fs-xl);
+}
+
+.lp-list {
+  list-style: none;
+  transform: rotate(1deg);
+}
+
+.lp-heat {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--s-half);
+}
+
+.lp-heat i {
+  aspect-ratio: 1;
+  border: 1px solid var(--ink);
+  background: var(--heat-0);
+}
+
+.lp-heat i[data-level='2'] {
+  background: var(--heat-1);
+}
+
+.lp-heat i[data-level='4'] {
+  background: var(--heat-3);
+}
+
+/* Last call */
+.lp-ready {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2) var(--s3);
+  align-items: center;
+  width: min(100%, 600px);
+  margin: 0 auto;
+  padding: var(--s4);
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  box-shadow: var(--lp-shadow);
+}
+
+.lp-ready-action {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+/* Narrower than this, the hearts note would cover the demo window's title. */
+@media (max-width: 1100px) {
+  .lp-note-hearts {
+    position: relative;
+    top: 0;
+    right: 0;
+    margin: 0 0 var(--s2) auto;
+  }
+}
+
+@media (max-width: 860px) {
+  .lp-nav {
+    gap: var(--s2);
+  }
+
+  .lp-nav nav,
+  .lp-nav .wordmark-ja {
+    display: none;
+  }
+
+  .lp-hero,
+  .lp-split,
+  .lp-preview,
+  .lp-extras {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-intro {
+    padding: var(--s5) var(--s3) var(--s3);
+  }
+
+  .lp-intro h1 {
+    font-size: var(--fs-xl);
+  }
+
+  .lp-doc {
+    border-right: 0;
+    border-bottom: 2px solid var(--ink);
+  }
+
+  .lp-note-hearts,
+  .lp-note-files {
+    position: relative;
+    top: 0;
+    right: 0;
+    margin: 0 0 var(--s2) auto;
+  }
+
+  .lp-lane {
+    height: 144px;
+    margin: calc(var(--s3) * -1) 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .lp-ratings,
+  .lp-ready {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-ready-action {
+    justify-self: stretch;
+  }
+
+  .lp-ready-action .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-face {
+    transition: none;
+  }
+}

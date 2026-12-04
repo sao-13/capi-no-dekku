@@ -46,17 +46,11 @@ body {
 }
 
 .sidebar .wordmark {
-  flex-direction: column;
-  align-items: flex-start;
+  display: block;
   padding-left: 4px;
   font-size: 2rem;
   line-height: var(--lh-tight);
   white-space: normal;
-}
-
-.sidebar .wordmark-logo {
-  width: 64px;
-  height: 64px;
 }
 
 /* In the sidebar the Japanese name sits on its own line under the wordmark. */

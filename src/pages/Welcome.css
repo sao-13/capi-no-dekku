@@ -46,6 +46,11 @@
   gap: var(--s1);
 }
 
+.lp-brand .wordmark-logo {
+  width: 48px;
+  height: 48px;
+}
+
 .lp-nav nav {
   gap: var(--s3);
 }

@@ -1,111 +1,70 @@
-"""Build the PWA icons from public/favicon.svg (pure stdlib).
+"""Build the PWA icons from public/favicon.svg by rendering it in headless Chrome.
 
 Usage: python -I scripts/make_icons.py public/favicon.svg public/icons
 
-The favicon is a 24x24 grid of <rect> pixels. Each icon is that grid scaled up by a
-whole number (nearest neighbour, so the pixels stay crisp) and centred on the canvas.
+The favicon is a smooth vector drawing, so each icon is a screenshot of it drawn at the
+right size. Set CHROME to the browser's path if it isn't in the usual Windows place.
 """
+import base64
 import os
 import struct
+import subprocess
 import sys
-import xml.etree.ElementTree as ET
-import zlib
+import tempfile
 
-GRID = 24
-SVG_NS = '{http://www.w3.org/2000/svg}'
+CHROME = os.environ.get('CHROME', r'C:\Program Files\Google\Chrome\Application\chrome.exe')
 # Light theme --bg in src/styles/tokens.css.
-PAPER = (0xf1, 0xec, 0xdf, 255)
-# The bulb's four single-pixel rays; the maskable safe zone may clip them.
-SPARKLE = (0xe3, 0xb9, 0x3c, 255)
+PAPER = '#f1ecdf'
+
+# (file, size, share of the canvas the 128-unit drawing covers, background)
+# Maskable icons keep the art inside the safe circle (radius 0.4 of the canvas): the
+# drawing's farthest corner sits 0.58 of its width from the centre, so 0.66 fits.
+ICONS = [
+    ('icon-192.png', 192, 1.0, None),
+    ('icon-512.png', 512, 1.0, None),
+    ('icon-maskable-192.png', 192, 0.66, PAPER),
+    ('icon-maskable-512.png', 512, 0.66, PAPER),
+    ('apple-touch-icon.png', 180, 0.86, PAPER),
+]
 
 
-def hex_rgba(value):
-    v = value.lstrip('#')
-    return (int(v[0:2], 16), int(v[2:4], 16), int(v[4:6], 16), 255)
-
-
-def read_grid(path):
-    grid = [[None] * GRID for _ in range(GRID)]
-    for rect in ET.parse(path).getroot().iter(SVG_NS + 'rect'):
-        x, y = int(rect.get('x')), int(rect.get('y'))
-        w, h = int(rect.get('width')), int(rect.get('height'))
-        colour = hex_rgba(rect.get('fill'))
-        for yy in range(y, y + h):
-            for xx in range(x, x + w):
-                grid[yy][xx] = colour
-    return grid
-
-
-def fits_safe_zone(grid, size, scale):
-    """Every painted pixel (except the sparkles) has all four outer corners inside the circle of radius 0.4 * size."""
-    offset = (size - GRID * scale) // 2
-    centre, radius = size / 2, 0.4 * size
-    for y in range(GRID):
-        for x in range(GRID):
-            colour = grid[y][x]
-            if colour is None or colour == SPARKLE:
-                continue
-            for cx in (x, x + 1):
-                for cy in (y, y + 1):
-                    dx = offset + cx * scale - centre
-                    dy = offset + cy * scale - centre
-                    if dx * dx + dy * dy > radius * radius:
-                        return False
-    return True
-
-
-def maskable_scale(grid, size):
-    scale = size // GRID
-    while scale > 1 and not fits_safe_zone(grid, size, scale):
-        scale -= 1
-    return scale
-
-
-def render(grid, size, scale, background):
-    clear = (0, 0, 0, 0)
-    px = [[background or clear] * size for _ in range(size)]
-    offset = (size - GRID * scale) // 2
-    for y in range(GRID):
-        for x in range(GRID):
-            colour = grid[y][x]
-            if colour is None:
-                continue
-            for yy in range(offset + y * scale, offset + (y + 1) * scale):
-                row = px[yy]
-                for xx in range(offset + x * scale, offset + (x + 1) * scale):
-                    row[xx] = colour
-    return px
-
-
-def write_png(path, px):
-    size = len(px)
-    raw = b''.join(b'\x00' + b''.join(bytes(p) for p in row) for row in px)
-
-    def chunk(t, d):
-        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-
-    png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
-    with open(path, 'wb') as f:
-        f.write(png)
+def png_size(path):
+    with open(path, 'rb') as f:
+        head = f.read(24)
+    return struct.unpack('>II', head[16:24])
 
 
 def main():
     if len(sys.argv) != 3:
         sys.exit('usage: make_icons.py <favicon.svg> <out dir>')
-    src, out = sys.argv[1], sys.argv[2]
+    src, out = sys.argv[1], os.path.abspath(sys.argv[2])
     os.makedirs(out, exist_ok=True)
-    grid = read_grid(src)
+    with open(src, 'rb') as f:
+        data = 'data:image/svg+xml;base64,' + base64.b64encode(f.read()).decode('ascii')
 
-    icons = [
-        ('icon-192.png', 192, 8, None),
-        ('icon-512.png', 512, 21, None),
-        ('icon-maskable-512.png', 512, maskable_scale(grid, 512), PAPER),
-        ('icon-maskable-192.png', 192, maskable_scale(grid, 192), PAPER),
-        ('apple-touch-icon.png', 180, 7, PAPER),
-    ]
-    for name, size, scale, background in icons:
-        write_png(os.path.join(out, name), render(grid, size, scale, background))
-        print(f'{name}: {size}px, scale {scale}x ({GRID * scale}px)')
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, size, share, background in ICONS:
+            art = round(size * share)
+            offset = (size - art) // 2
+            page = os.path.join(tmp, 'icon.html')
+            with open(page, 'w', encoding='utf-8') as f:
+                f.write(
+                    '<!DOCTYPE html><html><body style="margin:0;overflow:hidden;'
+                    f'background:{background or "transparent"}">'
+                    f'<img src="{data}" style="position:absolute;left:{offset}px;top:{offset}px;'
+                    f'width:{art}px;height:{art}px"></body></html>'
+                )
+            target = os.path.join(out, name)
+            subprocess.run(
+                [CHROME, '--headless=new', '--hide-scrollbars', '--disable-gpu',
+                 '--default-background-color=00000000', f'--window-size={size},{size}',
+                 '--force-device-scale-factor=1', f'--screenshot={target}', 'file:///' + page.replace(os.sep, '/')],
+                check=True, capture_output=True,
+            )
+            w, h = png_size(target)
+            if (w, h) != (size, size):
+                sys.exit(f'{name}: expected {size}x{size}, got {w}x{h}')
+            print(f'{name}: {size}px, art {art}px')
 
 
 if __name__ == '__main__':

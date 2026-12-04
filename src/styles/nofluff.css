@@ -85,7 +85,8 @@
 :root[data-fluff='off'] .lp-note-hearts,
 :root[data-fluff='off'] .lp-note-files,
 :root[data-fluff='off'] .lp-ready-capy,
-:root[data-fluff='off'] .lp-brand svg {
+:root[data-fluff='off'] .lp-brand svg,
+:root[data-fluff='off'] .wordmark-logo {
   display: none !important;
 }
 

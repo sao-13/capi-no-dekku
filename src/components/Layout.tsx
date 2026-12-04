@@ -33,7 +33,10 @@ export function Layout() {
 
       <aside className="sidebar" id="sidebar">
         <Link to="/" className="wordmark" aria-label="Capi’s Deck, go home">
-          Capi’s Deck <span className="wordmark-ja" lang="ja">capiのデッキ</span>
+          <img className="wordmark-logo" src="/favicon.svg" alt="" width={64} height={64} />
+          <span className="wordmark-text">
+            Capi’s Deck <span className="wordmark-ja" lang="ja">capiのデッキ</span>
+          </span>
         </Link>
         <XpBadge />
         <nav aria-label="Main">
@@ -56,7 +59,10 @@ export function Layout() {
 
       <header className="topbar">
         <Link to="/" className="wordmark" aria-label="Capi’s Deck, go home">
-          Capi’s Deck <span className="wordmark-ja" lang="ja">capiのデッキ</span>
+          <img className="wordmark-logo" src="/favicon.svg" alt="" width={64} height={64} />
+          <span className="wordmark-text">
+            Capi’s Deck <span className="wordmark-ja" lang="ja">capiのデッキ</span>
+          </span>
         </Link>
         <div className="topbar-actions">
           <XpBadge compact />

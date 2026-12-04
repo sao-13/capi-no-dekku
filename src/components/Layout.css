@@ -19,6 +19,15 @@ body {
   color: var(--text);
   text-decoration: none;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.wordmark-logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
 }
 
 /* Sidebar */
@@ -37,10 +46,17 @@ body {
 }
 
 .sidebar .wordmark {
+  flex-direction: column;
+  align-items: flex-start;
   padding-left: 4px;
   font-size: 2rem;
   line-height: var(--lh-tight);
   white-space: normal;
+}
+
+.sidebar .wordmark-logo {
+  width: 64px;
+  height: 64px;
 }
 
 /* In the sidebar the Japanese name sits on its own line under the wordmark. */

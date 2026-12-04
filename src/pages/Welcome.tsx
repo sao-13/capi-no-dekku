@@ -194,7 +194,7 @@ export function Welcome() {
       </a>
       <header className="lp-nav">
         <span className="lp-brand">
-          <PixelSprite rows={BODY.walk1} palette={PALETTE} size={48} />
+          <img className="wordmark-logo" src="/favicon.svg" alt="" width={48} height={48} />
           Capi’s Deck
         </span>
         <nav aria-label="On this page">

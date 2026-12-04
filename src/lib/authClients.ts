@@ -16,6 +16,8 @@ export interface AuthClient {
   getUser(): Promise<AuthUser | null>;
   onChange(cb: (user: AuthUser | null, event: string) => void): () => void;
   sendMagicLink(email: string, opts: { redirectTo: string; displayName?: string }): Promise<LinkResult>;
+  /** Leaves the page for Google's sign-in, which comes back to `redirectTo`; resolves only when that couldn't start. */
+  signInWithGoogle(opts: { redirectTo: string }): Promise<LinkResult>;
   /** This browser only. */
   signOut(): Promise<void>;
   /** The account's own profiles row. */
@@ -75,6 +77,15 @@ export class SupabaseAuthClient implements AuthClient {
     }
   }
 
+  async signInWithGoogle(opts: { redirectTo: string }): Promise<LinkResult> {
+    try {
+      const { error } = await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: opts.redirectTo } });
+      return error ? { ok: false, reason: linkFailure(error) } : { ok: true };
+    } catch {
+      return { ok: false, reason: isOffline() ? 'offline' : 'other' };
+    }
+  }
+
   async signOut(): Promise<void> {
     // `local` removes this browser's session before the request, so it works offline.
     await this.client.auth.signOut({ scope: 'local' });
@@ -128,13 +139,15 @@ export function fakeUserId(email: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+export const FAKE_GOOGLE_EMAIL = 'google.learner@example.com';
+
 interface FakeState {
   user: AuthUser | null;
   /** The fake `profiles` rows: user id -> display name. */
   names: Record<string, string>;
 }
 
-/** Fake auth over a FakeServer (DEV fake mode and tests). A "magic link" signs in at once. No network. */
+/** Fake auth over a FakeServer (DEV fake mode and tests). A "magic link" or Google signs in at once. No network. */
 export class FakeAuthClient implements AuthClient {
   private state: FakeState = { user: null, names: {} };
   private listeners = new Set<(user: AuthUser | null, event: string) => void>();
@@ -170,6 +183,11 @@ export class FakeAuthClient implements AuthClient {
     this.save();
     this.emit(user, 'SIGNED_IN');
     return { ok: true };
+  }
+
+  /** Like Google sign-up, no name goes along. */
+  async signInWithGoogle(): Promise<LinkResult> {
+    return this.sendMagicLink(FAKE_GOOGLE_EMAIL, { redirectTo: '' });
   }
 
   async signOut(): Promise<void> {

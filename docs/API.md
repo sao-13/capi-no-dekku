@@ -117,7 +117,7 @@ statusText(status: SyncStatus): string | null                          // the ac
 
 ### UI
 - The sidebar and phone top bar no longer show a sync indicator; `AccountSection`'s sync line (`statusText`) is the one place that shows sync state and errors.
-- `AccountSection` (`components/AccountSection.tsx`): first section of Customizations, `id="account"`. `SHOW_GOOGLE = false` hides the disabled Google button.
+- `AccountSection` (`components/AccountSection.tsx`): first section of Customizations, `id="account"`. Its exported `SignInForm` (also on `JoinCircle`) offers "Continue with Google" (`signInWithGoogle(returnTo)` in `lib/auth.ts`, `AuthClient.signInWithGoogle`, `signInWithOAuth` with PKCE; the fake client signs in as `FAKE_GOOGLE_EMAIL`) above the email link.
 - `SignInGate` (`components/SignInGate.tsx`): `<SignInGate feature="Friends">{children}</SignInGate>` renders children when `requireAccount()` allows, else a `.notice` "Sign in to use this" with the reason.
 
 ## Social (step 7, `src/lib/social/`)

@@ -132,6 +132,21 @@ describe('first sign-in', () => {
     await signIn(b);
     await vi.waitFor(() => expect(b.profile.getProfile().displayName).toBe('Ana'));
   });
+
+  it("Google sign-up carries no name, so the guest's name goes up after signing in", async () => {
+    const server = new FakeServer();
+    const d = await authDevice(server);
+    d.profile.setDisplayName('Ana');
+    await d.auth.initAuth({ client: d.client });
+    d.device.activate();
+    expect(await d.auth.signInWithGoogle()).toEqual({ ok: true });
+    await d.device.settle();
+    const { FAKE_GOOGLE_EMAIL } = await import('./authClients');
+    const userId = d.fakeUserId(FAKE_GOOGLE_EMAIL);
+    expect(d.auth.getAccount()).toEqual({ status: 'signed-in', userId, email: FAKE_GOOGLE_EMAIL });
+    await vi.waitFor(() => expect(d.client.nameOf(userId)).toBe('Ana'));
+    expect(d.profile.getProfile().displayName).toBe('Ana');
+  });
 });
 
 describe('merge with the cloud', () => {
@@ -234,6 +249,7 @@ describe('offline boot', () => {
         return () => {};
       },
       sendMagicLink: async () => ({ ok: false, reason: 'offline' }),
+      signInWithGoogle: async () => ({ ok: false, reason: 'offline' }),
       signOut: async () => {},
       getDisplayName: async () => null,
       updateDisplayName: async () => ({ ok: false, reason: 'offline' }),
@@ -262,6 +278,7 @@ function stubSupabase(otpError: unknown = null) {
       return { data: { subscription: { unsubscribe: () => {} } } };
     }),
     signInWithOtp: vi.fn(async (_args: unknown) => ({ data: {}, error: otpError })),
+    signInWithOAuth: vi.fn(async (_args: unknown) => ({ data: {}, error: null })),
     signOut: vi.fn(async (_args: unknown) => ({ error: null })),
   };
   return { client: { auth } as unknown as SupabaseClient, auth, fire: (event: string, session: unknown) => listener?.(event, session) };
@@ -359,6 +376,31 @@ describe('magic link (SupabaseAuthClient)', () => {
   });
 });
 
+describe('Google (SupabaseAuthClient)', () => {
+  it('goes to Google and back to the site root, or to a path on this site', async () => {
+    const { auth, SupabaseAuthClient } = await freshAuth();
+    const stub = stubSupabase();
+    await auth.initAuth({ client: new SupabaseAuthClient(stub.client) });
+    expect(await auth.signInWithGoogle()).toEqual({ ok: true });
+    expect(await auth.signInWithGoogle('/join/abc')).toEqual({ ok: true });
+    expect(await auth.signInWithGoogle('//evil.example')).toEqual({ ok: true });
+    expect(stub.auth.signInWithOAuth.mock.calls.map((c) => c[0])).toEqual([
+      { provider: 'google', options: { redirectTo: ORIGIN } },
+      { provider: 'google', options: { redirectTo: `${ORIGIN}/join/abc` } },
+      { provider: 'google', options: { redirectTo: ORIGIN } },
+    ]);
+  });
+
+  it("doesn't try offline", async () => {
+    const { auth, SupabaseAuthClient } = await freshAuth();
+    const stub = stubSupabase();
+    await auth.initAuth({ client: new SupabaseAuthClient(stub.client) });
+    goOfflineBrowser();
+    expect(await auth.signInWithGoogle()).toEqual({ ok: false, reason: 'offline' });
+    expect(stub.auth.signInWithOAuth).not.toHaveBeenCalled();
+  });
+});
+
 describe('magic link return', () => {
   it('removes the code and error from the address and says the link failed', async () => {
     vi.stubGlobal('location', new URL(`${ORIGIN}/decks?code=abc&keep=1&error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid`));
@@ -367,7 +409,7 @@ describe('magic link return', () => {
     await auth.initAuth({ client: new FakeAuthClient(new FakeServer()) });
     expect(history.replaceState).toHaveBeenCalledWith(null, '', '/decks?keep=1');
     expect(toast.showToast).toHaveBeenCalledWith(
-      "That sign-in link didn't work. It may have expired or been opened in a different browser. Send a new one.",
+      "Sign-in didn't work. Try again. An email link may have expired or been opened in a different browser.",
       { tone: 'error' },
     );
   });

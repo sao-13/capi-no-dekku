@@ -12,6 +12,7 @@ const STATIC: Record<string, string | undefined> = {
   '/progress': 'Progress',
   '/friends': 'Friends',
   '/customize': 'Customizations',
+  '/privacy': 'Privacy',
 };
 
 export function useRouteTitle() {

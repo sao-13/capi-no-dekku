@@ -21,6 +21,7 @@ const Friends = lazy(() => import('./pages/Friends').then((m) => ({ default: m.F
 const SharedDeck = lazy(() => import('./pages/SharedDeck').then((m) => ({ default: m.SharedDeck })));
 const JoinCircle = lazy(() => import('./pages/JoinCircle').then((m) => ({ default: m.JoinCircle })));
 const Customize = lazy(() => import('./pages/Customize').then((m) => ({ default: m.Customize })));
+const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
 
 const Welcome = lazy(() => import('./pages/Welcome').then((m) => ({ default: m.Welcome })));
 
@@ -57,6 +58,7 @@ export function App() {
           <Route path="share/:token" element={<SharedDeck />} />
           <Route path="join/:token" element={<JoinCircle />} />
           <Route path="customize" element={<Customize />} />
+          <Route path="privacy" element={<Privacy />} />
           <Route path="*" element={<NotFound />} />
         </Route>
         <Route element={<FocusLayout />}>

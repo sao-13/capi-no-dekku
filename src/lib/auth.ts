@@ -95,6 +95,11 @@ async function loadAccountName() {
   try {
     const name = await client.getDisplayName();
     if (name && name !== SERVER_DEFAULT_NAME) setDisplayName(name);
+    else if (name === SERVER_DEFAULT_NAME) {
+      // Google sign-up can't carry the guest's name the way the email link does, so it goes up now.
+      const local = checkDisplayName(getProfile().displayName);
+      if (local.ok && local.name !== SERVER_DEFAULT_NAME) await client.updateDisplayName(local.name);
+    }
   } catch {
     // Keep the local name.
   }
@@ -121,7 +126,7 @@ function pickClient(): Promise<AuthClient | null> {
 
 const LINK_PARAMS = ['code', 'error', 'error_code', 'error_description'];
 
-/** Removes the magic link's leftovers from the address; an error there means the link didn't work. */
+/** Removes the magic link's (or Google's) leftovers from the address; an error there means the link didn't work. */
 function cleanUrl() {
   if (typeof location === 'undefined' || typeof history === 'undefined') return;
   const url = new URL(location.href);
@@ -140,7 +145,7 @@ function cleanUrl() {
   }
   if (changed) history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   if (failed) {
-    showToast("That sign-in link didn't work. It may have expired or been opened in a different browser. Send a new one.", { tone: 'error' });
+    showToast("Sign-in didn't work. Try again. An email link may have expired or been opened in a different browser.", { tone: 'error' });
   }
 }
 
@@ -189,7 +194,12 @@ export type SignInResult = { ok: true } | { ok: false; reason: LinkFailure };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** `returnTo` is a path on this site (e.g. a circle invite); the link opens the site root without one. */
+/** `returnTo` is a path on this site (e.g. a circle invite); sign-in comes back to the site root without one. */
+function returnUrl(returnTo?: string): string {
+  // The site root: no callback route needed, and the service worker's fallback serves it offline.
+  return location.origin + (returnTo && /^\/[^/\\]/.test(returnTo) ? returnTo : '');
+}
+
 export async function sendSignInLink(email: string, returnTo?: string): Promise<SignInResult> {
   const trimmed = email.trim();
   if (trimmed.length > 254 || !EMAIL.test(trimmed)) return { ok: false, reason: 'invalid_email' };
@@ -198,9 +208,18 @@ export async function sendSignInLink(email: string, returnTo?: string): Promise<
   // Sent once, as sign-up metadata; the server ignores it for an existing account.
   const name = getProfile().displayName.trim();
   try {
-    // The site root: no callback route needed, and the service worker's fallback serves it offline.
-    const path = returnTo && /^\/[^/\\]/.test(returnTo) ? returnTo : '';
-    return await client.sendMagicLink(trimmed, { redirectTo: location.origin + path, ...(name ? { displayName: name } : {}) });
+    return await client.sendMagicLink(trimmed, { redirectTo: returnUrl(returnTo), ...(name ? { displayName: name } : {}) });
+  } catch {
+    return { ok: false, reason: 'other' };
+  }
+}
+
+/** Opens Google's sign-in page; only comes back with a result when that couldn't happen. */
+export async function signInWithGoogle(returnTo?: string): Promise<SignInResult> {
+  if (!client) return { ok: false, reason: 'other' };
+  if (isOffline()) return { ok: false, reason: 'offline' };
+  try {
+    return await client.signInWithGoogle({ redirectTo: returnUrl(returnTo) });
   } catch {
     return { ok: false, reason: 'other' };
   }

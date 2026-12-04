@@ -1,0 +1,18 @@
+.privacy-body {
+  display: grid;
+  gap: var(--s2);
+  max-width: 72ch;
+  line-height: var(--lh-body);
+}
+
+.privacy-body h2 {
+  margin-top: var(--s2);
+  font-size: var(--fs-md);
+}
+
+.privacy-body ul {
+  display: grid;
+  gap: 4px;
+  padding-left: var(--s3);
+  list-style: disc;
+}

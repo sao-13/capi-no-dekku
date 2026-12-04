@@ -279,6 +279,10 @@ export function Welcome() {
             <StartButton large />
           </div>
         </section>
+
+        <p className="lp-caption lp-foot">
+          <Link to="/privacy">Privacy</Link>
+        </p>
       </main>
       <BigCapi />
     </div>

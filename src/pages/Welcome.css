@@ -453,6 +453,10 @@
   justify-self: end;
 }
 
+.lp-foot {
+  text-align: center;
+}
+
 /* Narrower than this, the hearts note would cover the demo window's title. */
 @media (max-width: 1100px) {
   .lp-note-hearts {

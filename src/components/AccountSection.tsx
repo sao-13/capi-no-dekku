@@ -1,14 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { CircleAlert } from 'lucide-react';
-import { saveDisplayName, sendSignInLink, signOut, statusText, useAccount, type SignInResult } from '../lib/auth';
+import { saveDisplayName, sendSignInLink, signInWithGoogle, signOut, statusText, useAccount, type SignInResult } from '../lib/auth';
 import { getHeldItems, syncNow, useSyncStatus, type HeldItem, type HeldReason } from '../lib/sync';
 import { DEFAULT_NAME, SERVER_DEFAULT_NAME, shownName, useProfile } from '../lib/profile';
 import { formatAgo, plural } from '../lib/dates';
 import { showToast } from '../lib/toast';
 import './AccountSection.css';
-
-/** Google sign-in isn't built; flip this only once it is. */
-const SHOW_GOOGLE = false;
 
 const LINK_ERRORS: Record<Extract<SignInResult, { ok: false }>['reason'], string> = {
   offline: "You're offline. Connect to the internet to get a sign-in link.",
@@ -121,13 +119,33 @@ function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
   );
 }
 
-/** `returnTo`: the path the email's link opens (the site root when left out). */
+/** `returnTo`: the path sign-in comes back to (the site root when left out). */
 export function SignInForm({ heading = 'Sign in to back up and sync your decks', returnTo }: { heading?: string; returnTo?: string }) {
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
   const id = useId();
+
+  // Coming back from Google with the Back button restores this page as it was left.
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => event.persisted && setOpening(false);
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
+
+  async function google() {
+    setOpening(true);
+    setGoogleError(null);
+    const result = await signInWithGoogle(returnTo);
+    // Success leaves the page for Google, so the button stays busy.
+    if (!result.ok) {
+      setOpening(false);
+      setGoogleError(result.reason === 'offline' ? "You're offline. Connect to the internet to sign in." : "Couldn't open Google sign-in. Try again in a moment.");
+    }
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -145,8 +163,18 @@ export function SignInForm({ heading = 'Sign in to back up and sync your decks',
   return (
     <form className="field account-form" onSubmit={send} noValidate aria-labelledby={`${id}-heading`}>
       <h3 id={`${id}-heading`}>{heading}</h3>
+      <div className="btn-row">
+        <button type="button" className="btn btn-primary" onClick={() => void google()} disabled={opening}>
+          {opening ? 'Opening Google...' : 'Continue with Google'}
+        </button>
+      </div>
+      {googleError && (
+        <p className="field-error" role="alert">
+          {googleError}
+        </p>
+      )}
       <label className="field-label" htmlFor={`${id}-email`}>
-        Email
+        Or get a sign-in link by email
       </label>
       <div className="account-inline">
         <input
@@ -160,7 +188,7 @@ export function SignInForm({ heading = 'Sign in to back up and sync your decks',
           aria-describedby={error ? `${id}-error` : undefined}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary" disabled={sending}>
+        <button type="submit" className="btn" disabled={sending}>
           {sending ? 'Sending...' : 'Email me a sign-in link'}
         </button>
       </div>
@@ -179,14 +207,9 @@ export function SignInForm({ heading = 'Sign in to back up and sync your decks',
           </div>
         )}
       </div>
-      {SHOW_GOOGLE && (
-        <div className="btn-row">
-          <button type="button" className="btn" disabled>
-            Continue with Google
-          </button>
-          <span className="muted">Coming later</span>
-        </div>
-      )}
+      <p className="muted">
+        <Link to="/privacy">How Capi’s Deck uses your data</Link>
+      </p>
     </form>
   );
 }

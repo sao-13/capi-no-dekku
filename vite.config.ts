@@ -37,6 +37,7 @@ export default defineConfig(({ mode }) => {
           scope: '/',
           display: 'standalone',
           lang: 'en',
+          categories: ['education', 'productivity'],
           // Keep in sync with tokens.css: light --sidebar (mobile top bar) and light --bg.
           theme_color: '#e9e5d6',
           background_color: '#f1ecdf',

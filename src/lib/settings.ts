@@ -162,4 +162,6 @@ export const useSettings = () =>
       return () => listeners.delete(l);
     },
     () => settings,
+    // The landing page is pre-rendered with the defaults (src/prerender.tsx); hydrating it starts from them too.
+    () => DEFAULT_SETTINGS,
   );

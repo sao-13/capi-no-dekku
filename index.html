@@ -3,17 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Capi’s Deck is a quiet place to make flashcards, review them on a schedule, and see how your studying adds up." />
+    <meta name="description" content="__SITE_DESCRIPTION__" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="theme-color" content="#e9e5d6" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#191612" media="(prefers-color-scheme: dark)" />
-    <title>Capi’s Deck</title>
-    <!-- Share preview. Most sites need an absolute URL here: swap in the full domain once deployed. -->
+    <title>__SITE_TITLE__</title>
+    <!-- __SITE_*__ come from src/lib/seo.ts (scripts/prerender.mjs). middleware.ts rewrites the og: tags for link-preview bots and
+         matches them as <meta property="…" content="…">, so keep that attribute order. No og:url here: this file answers every
+         app address, share links included. -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Capi’s Deck" />
-    <meta property="og:description" content="Make flashcards, review them on a schedule, and study alongside Capi the capybara." />
-    <meta property="og:image" content="/og.png" />
+    <meta property="og:site_name" content="Capi’s Deck" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="__SITE_TITLE__" />
+    <meta property="og:description" content="Free flashcards with spaced repetition. Import Anki or Quizlet decks, study offline, and keep Capi the capybara company." />
+    <meta property="og:image" content="__SITE_URL__/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Capi the pixel capybara, wearing round glasses, reading a book at a wooden desk." />
@@ -71,24 +75,25 @@
       .boot-side { width: 244px; box-sizing: border-box; background: var(--sidebar, #e9e5d6); }
       .boot-side b { font: 600 24px var(--font-serif, Georgia, serif); margin-bottom: 16px; }
       .boot-main { flex: 1; max-width: 880px; margin: 0 auto; }
-      .boot i { display: block; height: 24px; border: 2px solid var(--border, #cfc8b6); border-radius: 3px; background: var(--surface, #f7f3e8); animation: boot-blink 1s steps(2, jump-none) infinite; }
+      .boot-side i, .boot-main i { display: block; height: 24px; border: 2px solid var(--border, #cfc8b6); border-radius: 3px; background: var(--surface, #f7f3e8); animation: boot-blink 1s steps(2, jump-none) infinite; }
       .boot-main i { height: 160px; }
+      .boot-fixed { position: fixed; inset: 0 auto 0 0; display: flex; width: var(--sidebar-full, 244px); }
       .boot-main i.boot-title { height: 40px; width: 40%; }
       :root[data-boot='focus'] .boot-side, :root[data-boot='welcome'] .boot-side { display: none; }
       @keyframes boot-blink { 50% { opacity: 0.55; } }
       @media (max-width: 860px) { .boot-side { display: none; } }
-      @media (prefers-reduced-motion: reduce) { .boot i { animation: none; } }
-      :root[data-fluff='off'] .boot i { animation: none; }
+      @media (prefers-reduced-motion: reduce) { .boot-side i, .boot-main i { animation: none; } }
+      :root[data-fluff='off'] .boot-side i, :root[data-fluff='off'] .boot-main i { animation: none; }
     </style>
   </head>
   <body>
-    <!-- Placeholder shown until the app's code arrives; React replaces it. -->
-    <div id="root">
+    <!-- Placeholder shown until the app's code arrives; React replaces it. The public pages get their real content here instead (scripts/prerender.mjs). -->
+    <div id="root"><!--boot-->
       <div class="boot" role="status" aria-label="Loading Capi’s Deck">
         <div class="boot-side"><b>Capi’s Deck</b><i></i><i></i><i></i><i></i><i></i></div>
         <div class="boot-main"><i class="boot-title"></i><i></i><i></i></div>
       </div>
-    </div>
+    <!--/boot--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

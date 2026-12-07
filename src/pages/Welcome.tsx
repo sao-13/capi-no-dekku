@@ -186,6 +186,8 @@ function TypesDemo() {
 export function Welcome() {
   const mainRef = useRouteFocus();
   useEffect(markWelcomed, []);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   return (
     <div className="lp">
@@ -284,7 +286,8 @@ export function Welcome() {
           <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link>
         </p>
       </main>
-      <BigCapi />
+      {/* Not in the pre-rendered copy (src/prerender.tsx), so he arrives once the page is live. */}
+      {mounted && <BigCapi />}
     </div>
   );
 }

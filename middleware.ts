@@ -44,6 +44,15 @@ export function deckNameFromLink(url: URL): string | null {
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+// The public pages built as their own files (scripts/prerender.mjs, PUBLIC_PAGES in src/lib/seo.ts; a test checks they match).
+export const PRERENDERED = ['/welcome', '/privacy', '/terms'];
+
+/** The file this address is served from, so a bot gets that page's own title and description. */
+export function pageFile(url: URL) {
+  const path = url.pathname.replace(/\/+$/, '');
+  return PRERENDERED.includes(path) ? `${path}/index.html` : '/index.html';
+}
+
 export function rewriteHtml(html: string, origin: string, image: (typeof SHARE_IMAGES)[number], deckName: string | null = null) {
   // A function replacement, so a `$` in a deck name is never read as a pattern.
   const set = (source: string, property: string, value: string) =>
@@ -62,7 +71,7 @@ export default async function middleware(request: Request): Promise<Response | u
   if (request.method !== 'GET' || !isPreviewBot(request.headers.get('user-agent') ?? '')) return;
   try {
     const url = new URL(request.url);
-    const page = await fetch(new URL('/index.html', url));
+    const page = await fetch(new URL(pageFile(url), url));
     if (!page.ok) return;
     const html = rewriteHtml(await page.text(), url.origin, pickImage(url.searchParams.get('s')), deckNameFromLink(url));
     return new Response(html, {

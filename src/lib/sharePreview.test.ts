@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import middleware, { BLOCKED_WORDS, config, deckNameFromLink, isPreviewBot, pickImage, rewriteHtml, SHARE_IMAGES } from '../../middleware';
+import middleware, { BLOCKED_WORDS, config, deckNameFromLink, isPreviewBot, pageFile, pickImage, PRERENDERED, rewriteHtml, SHARE_IMAGES } from '../../middleware';
+import { PUBLIC_PAGES } from './seo';
 import { BLOCKED_WORDS as NAME_BLOCKED, shareNameHint } from './nameFilter';
 import { freshLink, shareLink } from './social';
 import html from '../../index.html?raw';
@@ -43,7 +44,16 @@ describe('share preview pictures', () => {
     const out = rewriteHtml(html, 'https://example.com', SHARE_IMAGES[0], '<b>"Cats" & $1</b>');
     expect(out).toContain('property="og:title" content="Shared deck: &lt;b&gt;&quot;Cats&quot; &amp; $1&lt;/b&gt; – Capi’s Deck"');
     expect(out).toContain('<title>Shared deck: &lt;b&gt;&quot;Cats&quot; &amp; $1&lt;/b&gt; – Capi’s Deck</title>');
-    expect(rewriteHtml(html, 'https://example.com', SHARE_IMAGES[0])).toContain('property="og:title" content="Capi’s Deck"');
+    // The build fills __SITE_TITLE__ (scripts/prerender.mjs); without a deck name the middleware leaves it alone.
+    expect(rewriteHtml(html, 'https://example.com', SHARE_IMAGES[0])).toContain('property="og:title" content="__SITE_TITLE__"');
+  });
+
+  it('fetches a pre-rendered page’s own file', () => {
+    expect(PRERENDERED).toEqual(PUBLIC_PAGES.map((p) => p.path));
+    expect(pageFile(new URL('https://example.com/welcome?s=ab'))).toBe('/welcome/index.html');
+    expect(pageFile(new URL('https://example.com/terms/'))).toBe('/terms/index.html');
+    expect(pageFile(new URL('https://example.com/'))).toBe('/index.html');
+    expect(pageFile(new URL('https://example.com/share/abc'))).toBe('/index.html');
   });
 
   it('keeps the same blocked words as the name filter, and the same rules', () => {

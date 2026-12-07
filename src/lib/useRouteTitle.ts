@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { useData } from './store';
-import { pageTitle, setRouteTitle } from './documentTitle';
+import { pageTitle, setCanonical, setRouteTitle } from './documentTitle';
+import { publicPage, SITE_URL } from './seo';
 import { shareNameHint } from './nameFilter';
 
 const STATIC: Record<string, string | undefined> = {
-  '/welcome': 'Welcome',
   '/decks': 'My decks',
   '/study': 'Study',
   '/studio': 'Card studio',
@@ -13,8 +13,6 @@ const STATIC: Record<string, string | undefined> = {
   '/progress': 'Progress',
   '/friends': 'My Friends',
   '/customize': 'Customizations',
-  '/privacy': 'Privacy',
-  '/terms': 'Terms',
 };
 
 export function useRouteTitle() {
@@ -22,9 +20,13 @@ export function useRouteTitle() {
   const { decks } = useData();
 
   let title: string;
+  // The landing, Privacy and Terms pages use their search titles (src/lib/seo.ts).
+  const page = publicPage(pathname);
   const session = matchPath('/decks/:deckId/:mode', pathname);
   const deckMatch = session ?? matchPath('/decks/:deckId', pathname);
-  if (/^\/*$/.test(pathname)) {
+  if (page) {
+    title = page.title;
+  } else if (/^\/*$/.test(pathname)) {
     title = pageTitle();
   } else if (matchPath('/share/:token', pathname)) {
     // Never the token: titles end up in history and tab lists.
@@ -45,4 +47,7 @@ export function useRouteTitle() {
   }
 
   useEffect(() => setRouteTitle(title), [title]);
+  // Googlebot opening `/` is switched to the landing page, so the rendered page names its canonical address too.
+  const canonical = page ? SITE_URL + page.path : null;
+  useEffect(() => setCanonical(canonical), [canonical]);
 }

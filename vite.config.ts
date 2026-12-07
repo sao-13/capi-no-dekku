@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { seoPages } from './scripts/prerender.mjs';
 
 export default defineConfig(({ mode }) => {
   // Only a supabase build ever loads supabase-js, so other builds leave its chunk out of the precache.
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      seoPages(),
       VitePWA({
         registerType: 'prompt',
         // Registered from React (components/PwaUpdates.tsx) via virtual:pwa-register/react.
@@ -49,7 +51,8 @@ export default defineConfig(({ mode }) => {
           // mjs: the pdf.js worker used by the Card studio.
           globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],
           // The numbered CJK font subsets (~4.8 MB) are cached on first use instead (below).
-          globIgnores: ['**/og.png', '**/og-options/**','**/zen-maru-gothic-[0-9]*', '**/dotgothic16-[0-9]*', ...(supabase ? [] : ['**/supabase-*.js'])],
+          // The pre-rendered public pages are for first visits and crawlers; offline, index.html serves every route.
+          globIgnores: ['**/og.png', 'welcome/**', 'privacy/**', 'terms/**', '**/og-options/**','**/zen-maru-gothic-[0-9]*', '**/dotgothic16-[0-9]*', ...(supabase ? [] : ['**/supabase-*.js'])],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { beforeSendAnalytics } from './lib/analytics';
@@ -21,10 +21,30 @@ const Friends = lazy(() => import('./pages/Friends').then((m) => ({ default: m.F
 const SharedDeck = lazy(() => import('./pages/SharedDeck').then((m) => ({ default: m.SharedDeck })));
 const JoinCircle = lazy(() => import('./pages/JoinCircle').then((m) => ({ default: m.JoinCircle })));
 const Customize = lazy(() => import('./pages/Customize').then((m) => ({ default: m.Customize })));
-const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
-const Terms = lazy(() => import('./pages/Terms').then((m) => ({ default: m.Terms })));
 
-const Welcome = lazy(() => import('./pages/Welcome').then((m) => ({ default: m.Welcome })));
+/**
+ * A lazy page whose code can be loaded ahead. The public pages arrive pre-rendered (scripts/prerender.mjs); main.tsx
+ * loads the page's code before the first render, so React replaces the static copy without a blank frame.
+ */
+function preloadable(load: () => Promise<ComponentType>) {
+  let ready: ComponentType | undefined;
+  const Lazy = lazy(() => load().then((page) => ({ default: page })));
+  const Page = () => {
+    const Ready = ready;
+    return Ready ? <Ready /> : <Lazy />;
+  };
+  Page.preload = () => load().then((page) => void (ready = page));
+  return Page;
+}
+
+const Privacy = preloadable(() => import('./pages/Privacy').then((m) => m.Privacy));
+const Terms = preloadable(() => import('./pages/Terms').then((m) => m.Terms));
+const Welcome = preloadable(() => import('./pages/Welcome').then((m) => m.Welcome));
+
+const PRERENDERED: Record<string, { preload: () => Promise<void> }> = { '/welcome': Welcome, '/privacy': Privacy, '/terms': Terms };
+
+/** Loads the code of the page at this address if it was served pre-rendered. */
+export const preloadPrerendered = (pathname: string) => PRERENDERED[pathname.replace(/\/+$/, '').toLowerCase()]?.preload() ?? Promise.resolve();
 
 function RouteTitle() {
   useRouteTitle();

@@ -205,7 +205,8 @@ async function keepStorage() {
 export const getSnapshot = (): Snapshot => snapshot;
 
 export function useStore(): Snapshot {
-  return useSyncExternalStore(subscribe, getSnapshot);
+  // The third getter lets main.tsx hydrate the pre-rendered landing page (only the route title reads the store there).
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 export function useData(): AppData {

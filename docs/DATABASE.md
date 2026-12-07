@@ -16,6 +16,11 @@ Two stores: IndexedDB in the browser (source of truth for the app, works offline
 
 Every record: `id` (UUID), `createdAt`, `updatedAt`, `deletedAt` (epoch ms or null). Cards also have `progressUpdatedAt`.
 
+Study plans (optional fields, so older records load unchanged):
+- `Deck.plan?` (top-level decks only): `{ style: 'practice'|'steady'|'exam'|'custom', newPerDay, sureness?: 'pretty'|'very'|'super', retention? (0.70-0.97, set in Advanced settings; else from sureness), maxReviewsPerDay?, learningSteps? (minutes), slipAfterCards?, stubbornAfter?, stubbornAction?: 'aside'|'mark', maxIntervalDays? (null = no limit), sidesApart?, tune? (0.5-2), examDate? (DayKey), paused?, offered50?, examPassedSeen?, catchUpFrom?: { day, pile } (a missed-days pile spread over three days, stored on the first answer of its first day) }`. Read through `readPlan()` (`lib/plan.ts`), which drops junk and clamps numbers. It is part of the deck record, so it syncs with the deck and goes in JSON backups (on top-level decks only); share links never carry it.
+- `Srs.introduced?`: the DayKey an item got its first study answer (a card's `srs` or a `variantSrs` entry). Reset cards lose it. Paced plans count today's new cards by it.
+- Reviews may have `mode: 'practice'` ("Just practice"): the answer is logged for EXP and activity, the schedule doesn't move, and `latestGrades` skips it.
+
 As built in step 1 (`src/lib/repo/`):
 - Stamping (`stamp.ts`): a change sets the time to `max(now, previous + 1)`, so a record's `updatedAt` (and a card's `progressUpdatedAt`) always moves forward, even for two changes in one millisecond. The store's clock never goes back either, so an undo (`restoreCard`) is always newer than the tombstone it replaces. New reviews and quizzes get `createdAt = ts` and `updatedAt` = save time; migrated ones get both `= ts`.
 - Tombstones are stubs (step 5). Cards keep `id`, `deckId`, `type`, `createdAt` and the schedule (`srs`, `variantSrs`, `progressUpdatedAt`), with `front`/`back` set to `''` and no `occlusion` or `wrong`. Decks keep `name` (the server needs 1-200 chars), with `description: ''`. Reviews and quizzes are never removed. Remote tombstones are stubbed the same way, and one for an id that isn't stored here is not stored. The version 2 upgrade stubbed every existing tombstone. Undo (`restoreCard`) re-adds the live card from memory, which is newer than the stub. There is no hard purge (it would fight the un-rollback re-migration from the frozen `margin:data:v1`), and occlusion image blobs stay in `margin-images` (undo needs them).
@@ -26,12 +31,13 @@ As built in step 1 (`src/lib/repo/`):
 - Migration verify, every run: every legacy id stored (a tombstone counts), stored rows per table >= legacy rows, and each stored record equals its normalized legacy source or is newer (cards per group: content by `updatedAt`, schedule by `progressUpdatedAt`), so a bad copy is never accepted on a later boot. First run only: live rows >= legacy rows and the loaded data equals the legacy data in display order (re-runs follow a rollback, where records edited or deleted in IndexedDB rightly differ).
 
 ### localStorage (unchanged keys)
-`margin:settings` (read by the inline script before paint, so it stays here), `margin:notes`, `margin:notebook:open`, `margin:notebook:<deckId|all>`, `margin:pomodoro`, `margin:pomodoro:last`, `margin:studio:cards-side`, `margin:studio:split`, `margin:studio:docs` (files open in the Card studio: `{ docs: [{ id, name }], active }`, removed when the last one closes), `margin:keys` (unused). Legacy, read only when `margin:settings` is missing: `margin:theme` (theme from before Customizations). New: `margin:storage` (backend flag, step 1: `{"backend":"idb","schema":1,"migratedAt":ms}`, `{"backend":"legacy"}` rollback pin, or missing before migration). Frozen after migration: `margin:data:v1` (never written while the flag is `idb`, even when IndexedDB fails to open on a later visit: the app then shows that copy read-only with the "blocking storage" notice).
+`margin:settings` (read by the inline script before paint, so it stays here), `margin:notes`, `margin:notebook:open`, `margin:notebook:<deckId|all>`, `margin:pomodoro`, `margin:pomodoro:last`, `margin:studio:cards-side`, `margin:studio:split`, `margin:studio:docs` (files open in the Card studio: `{ docs: [{ id, name }], active }`, removed when the last one closes), `margin:keys` (unused), `margin:plan:catchup` (`{ day, decks: [id] }`, the decks whose catch-up line Capi said that day; other days are ignored). Legacy, read only when `margin:settings` is missing: `margin:theme` (theme from before Customizations). New: `margin:storage` (backend flag, step 1: `{"backend":"idb","schema":1,"migratedAt":ms}`, `{"backend":"legacy"}` rollback pin, or missing before migration). Frozen after migration: `margin:data:v1` (never written while the flag is `idb`, even when IndexedDB fails to open on a later visit: the app then shows that copy read-only with the "blocking storage" notice).
 
 ### localStorage, accounts (step 6)
 - `margin:profile`: `{ "displayName": string }`, the guest profile (synchronous so the name renders on first paint; overrides the plan's `meta.profile` in Dexie). Missing or unreadable means no name, shown as "Learner". After sign-in it holds the account's name.
 - `margin:account`: `{ "userId": uuid, "email": string }` of the signed-in person, written on sign-in, removed on sign-out. Only a cache so the first render knows "signed in" (offline too); the session itself is supabase-js's.
 - `sb-<project-ref>-auth-token` (and `sb-<project-ref>-auth-token-code-verifier` while a PKCE link is pending): written by supabase-js, supabase mode only.
+- Cookie `g_state`: set by Google's sign-in script (Google Identity Services) on this origin once a sign-in card has loaded it (supabase mode, guests); Google's own prompt state, never read by the app.
 - DEV fake mode only (`npm run dev` with `VITE_BACKEND` unset or `fake`): `margin:fake-remote` (the FakeServer's tables) and `margin:fake-session` (`{ user, names }`, the fake session and fake profile names). Never written by a production build.
 
 Signing out removes `margin:account` and the supabase session only. Decks, the outbox and Dexie `meta.syncOwner` stay, so signing back in with the same account pushes what changed meanwhile, and a different account gets the `blocked` sync state.
@@ -62,6 +68,7 @@ Ids are the client's UUIDs. `updated_at` is the client clock (last-write-wins); 
 | `parent_id` | uuid null | FK `(parent_id, user_id) -> decks (id, user_id)`; not equal to `id` |
 | `name` | text not null | 1-200 chars |
 | `description` | text not null default `''` | <= 2,000 chars |
+| `plan` | jsonb null | `20261205000100_deck_plan.sql`. The study plan (camelCase keys as in `Deck.plan`); a JSON object of at most 4,096 bytes (`decks_plan_check`). `sync_push` keeps the stored plan when an incoming row has none |
 | `created_at`, `updated_at` | timestamptz not null | client values |
 | `deleted_at` | timestamptz null | tombstone |
 | `server_updated_at` | timestamptz not null | trigger only |
@@ -128,7 +135,7 @@ With column grants, `select *` fails through PostgREST, so always name the colum
 | Table | select | insert | update | delete |
 |---|---|---|---|---|
 | `profiles` | own row, all columns | - | own row: `display_name`, `username`, `searchable`, `show_*`, `accessory` | - |
-| `decks` | own rows, all columns | own rows, all but `server_updated_at` | own rows: `parent_id`, `name`, `description`, `updated_at`, `deleted_at` | - |
+| `decks` | own rows, all columns | own rows, all but `server_updated_at` | own rows: `parent_id`, `name`, `description`, `plan`, `updated_at`, `deleted_at` | - |
 | `cards` | own rows, all columns | own rows, all but `server_updated_at` | own rows: `deck_id`, `type`, `front`, `back`, `occlusion`, `wrong`, `updated_at`, `deleted_at` | - |
 | `card_progress` | own rows, all columns | own rows, all but `server_updated_at` | own rows: `srs`, `variant_srs`, `updated_at`, `deleted_at` | - |
 | `daily_stats` | own rows, all columns | - | - | - |

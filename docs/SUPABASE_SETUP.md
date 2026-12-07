@@ -16,6 +16,7 @@ The files in `supabase/migrations/` are forward-only and must run **in this orde
 6. `20261119000600_friend_request_log.sql`: `private.friend_request_log`, and `send_friend_request` counts its rate limit there (declines no longer free it up)
 7. `20261123000100_friends_board.sql`: `profiles.accessory`, `get_circle_board` (circle streak, today count, weekly cards), `circle_decks` with `list_circle_decks` / `share_deck_to_circle` / `unshare_circle_deck` / `get_circle_deck`, and the `circle_deck` report kind
 8. `20261128000100_circle_style.sql`: `circles.color` and `circles.mascot`, `create_circle(p_name, p_color, p_mascot)` (replaces the one-argument version) and `update_circle` for owners
+9. `20261205000100_deck_plan.sql`: `decks.plan` (study plans) and `sync_push` taking it. Apply it before deploying the study plans build: that build's sync pulls `decks.plan` by name, and the pull fails without the column.
 
 **SQL editor:** Dashboard > SQL Editor > New query. Paste the whole of file 1, run it, then file 2, and so on. Each file should finish with "Success. No rows returned".
 
@@ -39,7 +40,8 @@ Run it as the role that applied the migrations (the editor's default `postgres` 
 
 Dashboard > Authentication:
 
-- **Sign In / Providers:** Email enabled, magic link (OTP) sign-in on. **Google** on, with the Client ID and Client Secret of a Google Cloud OAuth client (type "Web application", Authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, the callback shown on the Google provider page). The app's "Continue with Google" button needs this before deploying; without it the button opens an error page. Google sign-up sends no display name, so the app uploads the guest's name after sign-in while the profile still says `Learner`. Keep the client secret out of this repo.
+- **Sign In / Providers:** Email enabled, magic link (OTP) sign-in on. **Google** on, with the Client ID and Client Secret of a Google Cloud OAuth client (type "Web application", Authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, the callback shown on the Google provider page). The app's "Continue with Google" button needs this before deploying; without it the button opens an error page. Add the same Client ID under the Google provider's **Client IDs** (authorized client ids), and leave **Skip nonce checks** off: the app sends a nonce with every ID token. Google sign-up sends no display name, so the app uploads the guest's name after sign-in while the profile still says `Learner`. Keep the client secret out of this repo.
+- **Google's own button (Google Identity Services):** in Google Cloud > Credentials, on the same Web OAuth client, list `https://capis-deck.vercel.app`, `http://localhost:5173` and `http://localhost` under **Authorized JavaScript origins**. Put the Client ID (public, not a secret) in `VITE_GOOGLE_CLIENT_ID`, both in Vercel's environment variables and in `.env.local`. Without it, or when Google's script can't load, the card falls back to the redirect button above. Google only accepts listed origins, so test the button on port 5173.
 - **URL Configuration:** Site URL = the app origin, for example `http://localhost:5173` while developing, later the deployed origin. Add every origin the app runs on to Redirect URLs, for example `http://localhost:5173/**` and `http://localhost:4173/**` (preview).
 - **Custom SMTP (required for real users):** without it Supabase only delivers to the project team's addresses, rate-limits heavily, sends as "Supabase Auth", and new free projects can't edit templates. Under Authentication > Emails > SMTP Settings, enter a provider's host, port, user and password (Resend or Brevo with a domain you own), and set the sender name to `Capi's Deck`. Keep the SMTP password out of this repo.
 - **Email templates:** paste `supabase/templates/sign-in.html` into **both** "Magic Link" (returning users) and "Confirm signup" (first sign-in), with the subject `Your Capi's Deck sign-in link`. Its picture loads from the Site URL, so it only shows once that is the deployed origin. Keep it free of tracking links (turn click tracking off at the SMTP provider).
@@ -64,9 +66,10 @@ Create `.env.local` in the repo root (git-ignored, never commit it or paste its 
 VITE_BACKEND=supabase
 VITE_SUPABASE_URL=https://your-project-ref.supabase.co
 VITE_SUPABASE_ANON_KEY=sb_publishable_...
+VITE_GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
 ```
 
-Only the project URL and the public publishable (anon) key go here. The app never uses a secret key. Restart `npm run dev` after changing it. Set `VITE_BACKEND=fake` (or remove the line) to go back to local-only mode.
+`VITE_GOOGLE_CLIENT_ID` is optional (Google's own sign-in button; see section 3). Only the project URL and the public publishable (anon) key go here. The app never uses a secret key. Restart `npm run dev` after changing it. Set `VITE_BACKEND=fake` (or remove the line) to go back to local-only mode.
 
 ## 5. Checklist
 

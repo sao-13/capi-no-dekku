@@ -21,7 +21,7 @@ Tech (in case we write code): Vite, React, TypeScript, plain CSS with variables.
 - **Pomodoro timer:** a pixel tomato opens a retro timer window with a twin-bell alarm clock.
 - **Progress:** streaks, a study activity calendar, accuracy and per-deck stats, EXP and levels.
 - **Capi:** a pixel capybara who walks, naps and cheers. You can pick him up and throw him.
-- **Customizations:** light, dark and midnight themes (or match the device), 8 pixel wallpapers or your own image, three font styles (Storybook, Arcade, Soft), and a panel see-through slider.
+- **Customizations:** light, dark and midnight themes (or match the device), 10 wallpapers (two of them moving: falling snow and a windy meadow) or your own image, a glass sidebar, three font styles (Storybook, Arcade, Soft), and a panel see-through slider.
 - **No fluff mode:** one switch hides wallpapers, Capi, pop-ups, EXP, doodles and sounds.
 - **Offline and installable** (a progressive web app).
 - **Import and export:** import CSV, TSV, plain text, Anki plain-text exports and Quizlet; export a backup.

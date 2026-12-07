@@ -64,7 +64,7 @@ interface RemoteStore {
 }
 class RemoteError extends Error { kind: 'network' | 'auth' | 'invalid' | 'fk' | 'limit' | 'claimed' | 'other'; code?: string }
 ```
-Rows are exactly what `sync_push` takes (below); pulled rows add `server_updated_at`. Mapping and limit checks live in `sync/mapping.ts`: epoch ms <-> ISO (microseconds truncate to ms), `parent_id` null <-> no `parentId`, `type ?? 'basic'`, `occlusion`/`wrong` null <-> absent, `variant_srs` `{}` <-> no `variantSrs`.
+Rows are exactly what `sync_push` takes (below); pulled rows add `server_updated_at`. Mapping and limit checks live in `sync/mapping.ts`: epoch ms <-> ISO (microseconds truncate to ms), `parent_id` null <-> no `parentId`, `type ?? 'basic'`, `occlusion`/`wrong` null <-> absent, `variant_srs` `{}` <-> no `variantSrs`, deck `plan` null <-> no `plan` (a pulled deck without a valid plan keeps the stored one; `readPlan` cleans what comes in).
 
 `SupabaseRemote(client)`: `rpc('sync_push' | 'push_daily_stats' | 'claim_guest_history')`. Pull is a select with named columns, `.order('server_updated_at').order(idCol).limit(n)`; the first page uses `.gte('server_updated_at', since)`, later pages `.or(keysetFilter(after, idCol))`, which is `server_updated_at.gt."<ts>",and(server_updated_at.eq."<ts>",<idCol>.gt.<id>)`. Errors go through `toRemoteError(error, status)`: `42501`, `PGRST301`, `PGRST303` and HTTP 401 -> auth; `22023`, `23514`, `23502`, `22P02` -> invalid; `23503` -> fk; `54000` -> limit; `23505` -> claimed; `57014`, thrown fetches and HTTP 0/408/429/5xx -> network; anything else -> other.
 
@@ -89,6 +89,8 @@ interface AuthClient {
   getUser(): Promise<AuthUser | null>;   // stored session, no network; throws when it can't be read (offline refresh)
   onChange(cb: (user: AuthUser | null, event: string) => void): () => void;
   sendMagicLink(email, { redirectTo, displayName? }): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rate_limited' | 'invalid_email' | 'other' }>;
+  signInWithGoogle({ redirectTo }): Promise<LinkResult>;          // signInWithOAuth redirect; resolves only when it couldn't start
+  signInWithGoogleIdToken(token, nonce): Promise<LinkResult>;     // signInWithIdToken({ provider: 'google', token, nonce }); fake: FAKE_GOOGLE_EMAIL
   signOut(): Promise<void>;              // this browser only
   getDisplayName(): Promise<string | null>;
   updateDisplayName(name): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rejected' | 'other' }>;
@@ -104,6 +106,8 @@ type Account = { status: 'unavailable' } | { status: 'guest' } | { status: 'sign
 useAccount(): Account; getAccount(): Account
 initAuth(options?: { client?: AuthClient | null }): Promise<void>   // main.tsx, after the render; tests pass a client
 sendSignInLink(email, returnTo?): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'rate_limited' | 'invalid_email' | 'other' }>
+signInWithGoogle(returnTo?): Promise<SignInResult>                     // fallback: signInWithOAuth redirect (PKCE)
+signInWithGoogleIdToken(token, rawNonce): Promise<SignInResult>        // Google's own button: signInWithIdToken, no navigation
 signOut(): Promise<void>
 saveDisplayName(name): Promise<{ ok: true } | { ok: false; message }>   // signed in: profile row first, then local
 requireAccount(): { allowed: true } | { allowed: false; reason: 'guest' | 'unavailable' | 'offline' }
@@ -117,7 +121,8 @@ statusText(status: SyncStatus): string | null                          // the ac
 
 ### UI
 - The sidebar and phone top bar no longer show a sync indicator; `AccountSection`'s sync line (`statusText`) is the one place that shows sync state and errors.
-- `AccountSection` (`components/AccountSection.tsx`): first section of Customizations, `id="account"`. Its exported `SignInForm` (also on `JoinCircle`) offers "Continue with Google" (`signInWithGoogle(returnTo)` in `lib/auth.ts`, `AuthClient.signInWithGoogle`, `signInWithOAuth` with PKCE; the fake client signs in as `FAKE_GOOGLE_EMAIL`) above the email link.
+- `AccountSection` (`components/AccountSection.tsx`): the "Your account" card at the bottom of My Friends (`/friends`) for signed-in people, `id="account"` (avatar, name, email, sync line, Edit name / Sync now / Sign out). Its exported `SignInForm({ heading?, returnTo? })` is the sign-in "member card" shown to guests on My Friends (`returnTo="/friends"`) and on `JoinCircle` ("Sign in to join"). Google first: Google's own button through Google Identity Services (`lib/googleSignIn.ts`: `loadGoogleIdentity()` shared script promise resolving null on error or after 8 s, `makeNonce()` -> `{ raw, hashed }`, `sha256Hex()`), whose credential goes to `signInWithGoogleIdToken(token, rawNonce)` in `lib/auth.ts` (`AuthClient.signInWithGoogleIdToken`, `signInWithIdToken({ provider: 'google', token, nonce })`; the fake client signs in as `FAKE_GOOGLE_EMAIL`), with nothing navigating. The look-alike fallback (fake mode, no `VITE_GOOGLE_CLIENT_ID`, script failed) uses `signInWithGoogle(returnTo)` (`signInWithOAuth`, PKCE redirect). Then the email link form.
+- `SignInGate`'s guest line links to `/friends` ("Sign in on My Friends").
 - `SignInGate` (`components/SignInGate.tsx`): `<SignInGate feature="Friends">{children}</SignInGate>` renders children when `requireAccount()` allows, else a `.notice` "Sign in to use this" with the reason.
 
 ## Social (step 7, `src/lib/social/`)
@@ -171,7 +176,7 @@ configureSocialApi(factory | null)            // tests; null = choose from the e
 // saveUsername (blank clears it and turns search off), createCircle(name, style), updateCircle, loadCircle, loadCircleBoard (by todayKey()), loadCircleDecks,
 // shareDeckToCircle, unshareCircleDeck, getCircleDeck, rotateCircleInvite, joinCircle (+ the circle's name), leaveCircle, removeCircleMember, refreshShares, createDeckShare, revokeDeckShare, getSharedDeck, submitReport
 formatSavedAt(savedAt, now); savePendingLink(kind, value) /* guests only */; getPendingLink(); clearPendingLink()
-extractToken(text); cleanCode(raw); isToken(t); friendInviteLink(code); circleInviteLink(token) (`/join/<token>`); shareLink(token); copyText(text)
+extractToken(text); cleanCode(raw); isToken(t); friendInviteLink(code); circleInviteLink(token) (`/join/<token>`); shareLink(token, title?) (`/share/<token>?d=<title>`); copyText(text)
 ```
 - API choice, lazy and per user id (reset when the account changes; a missing API is never kept): supabase with a client -> `SupabaseSocial`; fake in DEV -> one `FakeSocialServer` over `getFakeServer()` from `auth.ts` (persisted under `margin:fake-social`, the profile named with `shownName()`); otherwise none.
 - Guests and `unavailable` never call anything. Offline, actions fail at once with "You’re offline. Try again when you’re back online." and refreshes keep what is shown.
@@ -221,6 +226,7 @@ Name the columns: tables with column grants reject `select *` (see `docs/DATABAS
 ```jsonc
 // p_decks
 { "id": "uuid", "parent_id": "uuid|null", "name": "1-200 chars", "description": "<= 2000, default ''",
+  "plan": { /* StudyPlan object, <= 4 KB */ } | null /* missing or null keeps the stored plan */,
   "created_at": "iso", "updated_at": "iso", "deleted_at": "iso|null" }
 // p_cards
 { "id": "uuid", "deck_id": "uuid", "type": "basic|reversed|cloze|occlusion|mcq|typein (default basic)",

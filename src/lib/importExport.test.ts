@@ -140,6 +140,23 @@ describe('backup round trip', () => {
     expect(reloaded.getSnapshot().data.cards).toEqual(imported.cards);
   });
 
+  it('keeps a study plan and the day each item was first met', async () => {
+    const first = await load();
+    const deck = first.store.createDeck({ name: 'Planned', plan: { style: 'exam', newPerDay: 20, examDate: '2027-03-20', sureness: 'pretty' } });
+    const card = first.store.addCard(deck.id, { type: 'reversed', front: 'Q', back: 'A' });
+    first.store.answerStudy(card.id, 'fwd', 1);
+    const met = first.store.getSnapshot().data.cards[0].srs.introduced;
+    expect(met).toBe(todayKey());
+    const exported = await exportAll(first);
+    expect(JSON.parse(exported.text).decks[0].plan).toEqual(deck.plan);
+
+    const second = await freshBrowser();
+    await importBackup(second, exported.text);
+    const data = second.store.getSnapshot().data;
+    expect(data.decks[0].plan).toEqual(deck.plan);
+    expect(data.cards[0].srs.introduced).toBe(met);
+  });
+
   it('exports one deck with its sub decks and their own cards', async () => {
     const world = await load();
     const { parent, sub, other } = await makeLibrary(world);

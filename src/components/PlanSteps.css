@@ -1,0 +1,457 @@
+/* Study plan steps: the four plan tiles, Capi's line, the plan box and the Study plan window. */
+
+.plan-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+/* A tile is a big radio: retro frame and shadow; the picked one turns note-bar blue. */
+.plan-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: var(--s2);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.plan-tile:hover {
+  background: var(--surface-raised);
+}
+
+.plan-tile[aria-checked='true'] .plan-chip {
+  background: var(--bg);
+}
+
+.plan-tile:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.plan-tile[aria-checked='true'] {
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+}
+
+.plan-tile:focus-visible {
+  outline: 2px dotted var(--focus-ink);
+  outline-offset: 3px;
+}
+
+.plan-tile-name {
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+.plan-tile-for {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.plan-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-half);
+}
+
+.plan-chip {
+  padding: 1px 10px;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.plan-tile-text {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+/* A paper strip saying what the first week looks like. */
+.plan-preview {
+  padding: 12px var(--s2);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: 2px 2px 0 var(--ink);
+  line-height: 1.5;
+}
+
+.plan-capi {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.plan-capi-pet {
+  flex: none;
+}
+
+.plan-capi-text {
+  flex: 1;
+  padding: 12px var(--s2);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: 2px 2px 0 var(--ink);
+  line-height: 1.5;
+}
+
+/* Capi's plan for you: a small window with a note-bar title. */
+.plan-box {
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: 3px 3px 0 var(--ink);
+  overflow: hidden;
+}
+
+.plan-box-bar {
+  padding: 6px var(--s2);
+  border-bottom: 2px solid var(--ink);
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.plan-box-lines {
+  display: grid;
+  gap: var(--s-half);
+  margin: 0;
+  padding: 12px var(--s2) 12px var(--s4);
+  line-height: 1.5;
+}
+
+.plan-q {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.plan-segmented {
+  justify-self: start;
+  background: var(--bg);
+}
+
+.plan-segmented .segmented-option {
+  min-height: 36px;
+  padding: 0 var(--s2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.plan-segmented .segmented-option[aria-pressed='true'] {
+  color: var(--bg);
+}
+
+/* The Study plan window: its own title bar, the recall group, then four groups 2 by 2. */
+.plan-window {
+  display: grid;
+}
+
+.plan-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 7px 14px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+}
+
+.plan-window-title {
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--note-bar-ink);
+}
+
+.plan-window-title:focus,
+.plan-window-title:focus-visible {
+  outline: none;
+}
+
+.plan-window-tag {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.plan-window-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+  padding: var(--s2) 22px;
+}
+
+.plan-group {
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+}
+
+.plan-group-sure {
+  grid-column: 1 / -1;
+}
+
+.plan-group legend {
+  padding: 0 var(--s-half);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.plan-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) 10px;
+  font-size: var(--fs-sm);
+}
+
+.plan-input.input,
+.plan-input.select {
+  flex: none;
+  width: 120px;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+}
+
+/* A number with its unit inside one field: "8 slips". */
+.plan-number {
+  display: inline-flex;
+}
+
+.plan-number.has-unit {
+  flex: none;
+  align-items: center;
+  width: 120px;
+  min-height: 34px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: inset 2px 2px 0 var(--field-shade);
+}
+
+.plan-number.has-unit:focus-within {
+  outline: 2px dotted var(--focus-ink);
+  outline-offset: 2px;
+}
+
+.plan-number.has-unit .plan-input.input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  min-height: 30px;
+  padding-right: 4px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  outline: none;
+}
+
+.plan-unit {
+  padding-right: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.plan-range-value {
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A flat bar with a filled part and a square thumb, like the timer's sliders. */
+.plan-range {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.plan-range::-webkit-slider-runnable-track {
+  height: 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--bg) var(--fill, 0%));
+}
+
+.plan-range::-moz-range-track {
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--bg) var(--fill, 0%));
+}
+
+.plan-range::-webkit-slider-thumb {
+  width: 12px;
+  height: 20px;
+  margin-top: -6px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
+  appearance: none;
+}
+
+.plan-range::-moz-range-thumb {
+  width: 8px;
+  height: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
+}
+
+.plan-range:focus-visible {
+  outline: 2px dotted var(--focus-ink);
+  outline-offset: 2px;
+}
+
+.plan-window-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 0 22px 18px;
+}
+
+.plan-tune {
+  display: grid;
+  gap: var(--s1);
+  max-width: 36ch;
+}
+
+.plan-tune .btn {
+  justify-self: start;
+}
+
+.plan-tune-line {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.plan-tune-line:empty {
+  display: none;
+}
+
+/* "Advanced settings ›": a bold text button under a dotted rule. */
+.plan-advanced {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  justify-self: stretch;
+  padding: var(--s1) 0 0;
+  border: 0;
+  border-top: 2px dotted var(--ink);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-advanced:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.plan-advanced:focus-visible {
+  outline: 2px dotted var(--focus-ink);
+  outline-offset: 2px;
+}
+
+/* Your test day has passed: three full-width choices, the first one primary. */
+.plan-passed-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.plan-passed-actions .btn {
+  width: 100%;
+}
+
+@media (max-width: 860px) {
+  .plan-tiles,
+  .plan-window-body {
+    grid-template-columns: 1fr;
+  }
+
+  .plan-window-body,
+  .plan-window-foot {
+    padding-inline: var(--s2);
+  }
+
+  .plan-group-sure {
+    grid-column: auto;
+  }
+
+  .plan-segmented {
+    justify-self: stretch;
+  }
+
+  .plan-segmented.is-wide {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plan-segmented .segmented-option {
+    padding: 0 var(--s1);
+  }
+}
+
+/* Card studio's 50-card offer: Capi's speech bubble with two buttons, in the page flow above him. */
+.plan-offer:empty {
+  display: none;
+}
+
+.plan-offer {
+  display: grid;
+  gap: 12px;
+  padding: 12px var(--s2) var(--s2);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 3px 3px 0 var(--ink);
+  line-height: 1.5;
+}
+
+.plan-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+:root[data-fluff='off'] .plan-offer {
+  border-radius: var(--r-control);
+  box-shadow: none;
+}

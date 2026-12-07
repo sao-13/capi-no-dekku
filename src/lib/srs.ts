@@ -10,14 +10,16 @@ import type { Card, CardType, DayKey, Grade, Review, Srs } from './types';
  */
 export const INTERVALS = [0, 1, 3, 7, 16, 35, 80] as const;
 export const MASTERED_BOX = 4; // 16+ days between reviews
-const TOP_BOX = INTERVALS.length - 1;
+export const TOP_BOX = INTERVALS.length - 1;
 
 export const newSrs = (today: DayKey): Srs => ({ box: 0, due: today, reps: 0, lapses: 0, lastReviewed: null });
 
 export function schedule(srs: Srs, grade: Grade, today: DayKey, now = Date.now()): Srs {
   if (grade === 2) return { ...srs, due: today, reps: srs.reps + 1, lastReviewed: now };
+  // Spread first so fields this ladder doesn't know about (such as `introduced`) ride along.
   if (grade === 3) {
     return {
+      ...srs,
       box: 0,
       due: today,
       reps: srs.reps + 1,
@@ -26,7 +28,7 @@ export function schedule(srs: Srs, grade: Grade, today: DayKey, now = Date.now()
     };
   }
   const box = Math.min(srs.box + 1, TOP_BOX);
-  return { box, due: addDays(today, INTERVALS[box]), reps: srs.reps + 1, lapses: srs.lapses, lastReviewed: now };
+  return { ...srs, box, due: addDays(today, INTERVALS[box]), reps: srs.reps + 1, lapses: srs.lapses, lastReviewed: now };
 }
 
 /** Days until the item would next be shown if rated "understood well" now. */

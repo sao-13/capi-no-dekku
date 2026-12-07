@@ -5,6 +5,7 @@ import { ArrowLeftRight, Brackets, FilePlus, Highlighter, ImagePlus, PanelLeft, 
 import { CardEditor, type CardEditorHandle } from '../components/CardEditor';
 import { CardRow } from '../components/CardRow';
 import { FileDrop, isImageFile, STUDIO_ACCEPT } from '../components/FileDrop';
+import { PlanOffer } from '../components/PlanOffer';
 import { DocxView, ImageView, PdfView, ZoomBar, type ViewKind } from '../components/DocViewer';
 import { draftToInput, emptyDraft, imageDraftFrom, nextDraft, validateDraft, type CardDraft } from '../lib/draft';
 import { ExtractError, extensionOf, extractText } from '../lib/extract';
@@ -175,6 +176,7 @@ export function Studio() {
   });
   const [newDeckName, setNewDeckName] = useState('');
   const [historyShown, setHistoryShown] = useState(HISTORY_PAGE);
+  const addButton = useRef<HTMLButtonElement>(null);
 
   const readerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<CardEditorHandle>(null);
@@ -740,13 +742,15 @@ export function Studio() {
         />
 
         <div className="studio-add">
-          <button type="button" className="btn btn-primary" onClick={addToDeck} disabled={saving}>
+          <button type="button" className="btn btn-primary" onClick={addToDeck} disabled={saving} ref={addButton}>
             {saving ? 'Saving…' : `Add card${deckName ? ` to ${deckName}` : ''}`}
           </button>
           <span className="field-hint">
             <kbd>Ctrl</kbd> + <kbd>Enter</kbd>
           </span>
         </div>
+
+        {deckChoice !== 'new' && <PlanOffer data={data} deckId={deckChoice} focusAfter={addButton} />}
 
         {history.length > 0 && (
           <div className="studio-added">

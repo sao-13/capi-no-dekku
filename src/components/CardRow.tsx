@@ -16,11 +16,16 @@ export function CardRow({
   category,
   onReset,
   onDelete,
+  stubborn,
+  onBringBack,
   className = '',
 }: {
   card: Card;
   category?: CardCategory;
   onReset?: () => void;
+  /** Under a study plan: a card that keeps slipping is marked, or set aside with a way back. */
+  stubborn?: 'aside' | 'mark';
+  onBringBack?: () => void;
   onDelete: () => void;
   className?: string;
 }) {
@@ -83,6 +88,20 @@ export function CardRow({
             <span className="tag-dot" aria-hidden="true" />
             {CATEGORY_LABEL[category]}
           </span>
+        )}
+        {stubborn && <span className="tag is-due">{stubborn === 'aside' ? 'Set aside' : 'Stubborn'}</span>}
+        {stubborn === 'aside' && onBringBack && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-label={`Bring back: ${label}`}
+            onClick={() => {
+              onBringBack();
+              requestAnimationFrame(() => editButton.current?.focus());
+            }}
+          >
+            Bring back
+          </button>
         )}
         <button
           ref={editButton}

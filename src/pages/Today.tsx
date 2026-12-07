@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { FileDrop } from '../components/FileDrop';
 import { MonthActivity } from '../components/MonthActivity';
@@ -8,8 +8,14 @@ import { Hourglass, SpeechBubble, Tomato } from '../components/Doodles';
 import { openTimerPanel } from '../components/Pomodoro';
 import { formatLongDate, todayKey } from '../lib/dates';
 import { activityByDay, activityStart, streakInfo } from '../lib/stats';
-import { createDeck, useData } from '../lib/store';
-import { MESSAGES } from '../content/messages';
+import { useData } from '../lib/store';
+import { DeckFlow } from '../components/DeckFlow';
+import { CAPI_CATCH_UP, MESSAGES } from '../content/messages';
+import { sayCapi } from '../components/Capi';
+import { catchUpSaid, markCatchUpSaid } from '../lib/catchUp';
+import { treeToday } from '../lib/plan';
+import { parentOf } from '../lib/deckStats';
+import { fluffOn, useSettings } from '../lib/settings';
 import './Today.css';
 
 /** What the bubble over the activity grid says, by streak length. */
@@ -22,21 +28,41 @@ function streakLine(current: number, studiedToday: boolean): string {
 
 export function Today() {
   const data = useData();
-  const navigate = useNavigate();
   const today = todayKey();
   const activity = useMemo(() => activityByDay(data.reviews), [data.reviews]);
   const streak = streakInfo(activity, today);
   const start = useMemo(() => activityStart(data), [data]);
   const [deckName, setDeckName] = useState('');
-  const [deckError, setDeckError] = useState<string | null>(null);
+  const settings = useSettings();
+  const capiShown = settings.capi && fluffOn();
 
-  function makeDeck(e: FormEvent) {
+  // After missed days, Capi says one deck's catch-up line, once a day per deck.
+  useEffect(() => {
+    if (!capiShown) return;
+    for (const deck of data.decks) {
+      if (parentOf(data, deck) || catchUpSaid(today, deck.id)) continue;
+      const t = treeToday(data, deck.id, today);
+      if (!t.catchUp) continue;
+      const timer = window.setTimeout(() => {
+        markCatchUpSaid(today, deck.id);
+        sayCapi(CAPI_CATCH_UP.replace('{y}', String(t.catchUp!.waiting)).replace('{x}', String(t.catchUp!.today)), 8000);
+      }, 800);
+      return () => window.clearTimeout(timer);
+    }
+  }, [data, today, capiShown]);
+  const [deckError, setDeckError] = useState<string | null>(null);
+  // The plan window, popping out of the Create button; the deck is made at its last step.
+  const [flowFrom, setFlowFrom] = useState<HTMLElement | null>(null);
+  const deckInput = useRef<HTMLInputElement>(null);
+
+  function makeDeck(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!deckName.trim()) {
       setDeckError('Give the deck a name.');
       return;
     }
-    navigate(`/decks/${createDeck({ name: deckName }).id}`);
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    setFlowFrom(submitter instanceof HTMLElement ? submitter : e.currentTarget.querySelector<HTMLElement>('[type="submit"]'));
   }
 
   return (
@@ -52,6 +78,7 @@ export function Today() {
             Deck name
           </label>
           <input
+            ref={deckInput}
             id="quick-deck-name"
             className="input"
             value={deckName}
@@ -68,6 +95,15 @@ export function Today() {
             Create deck
           </button>
         </form>
+        <DeckFlow
+          kind="named"
+          open={!!flowFrom}
+          opener={flowFrom}
+          name={deckName.trim()}
+          returnFocus={deckInput.current}
+          onCreated={() => setDeckName('')}
+          onClose={() => setFlowFrom(null)}
+        />
         {deckError && (
           <p id="quick-deck-error" className="field-error">
             {deckError}

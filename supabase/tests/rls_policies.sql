@@ -189,6 +189,21 @@ begin
     raise exception 'FAIL setup: deck name after LWW update is wrong';
   end if;
 
+  -- Study plan: stored with the deck, and a later row without one (an older client) keeps it.
+  r := public.sync_push($j$[{"id":"d1000000-0000-4000-8000-000000000001","parent_id":null,"name":"A deck v2",
+        "description":"Alice's deck","plan":{"style":"steady","newPerDay":20},
+        "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T06:00:00Z"}]$j$::jsonb,
+        '[]'::jsonb, '[]'::jsonb);
+  r := public.sync_push($j$[{"id":"d1000000-0000-4000-8000-000000000001","parent_id":null,"name":"A deck v2",
+        "description":"Alice's deck","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T12:00:00Z"}]$j$::jsonb,
+        '[]'::jsonb, '[]'::jsonb);
+  if (select plan->>'style' from public.decks where id = 'd1000000-0000-4000-8000-000000000001') is distinct from 'steady' then
+    raise exception 'FAIL setup: a push without a plan cleared the stored plan';
+  end if;
+  perform pg_temp.expect_error(
+    $q$select public.sync_push('[{"id":"d1000000-0000-4000-8000-000000000001","name":"x","plan":[1],"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-05T00:00:00Z"}]'::jsonb, '[]'::jsonb, '[]'::jsonb)$q$,
+    array['23514'], 'setup: a plan that is not an object accepted');
+
   -- Validation: 4 wrong answers, an unknown type, over 500 rows, a non-array argument.
   perform pg_temp.expect_error(
     $q$select public.sync_push('[]'::jsonb, '[{"id":"ca000000-0000-4000-8000-0000000000ff","deck_id":"d1000000-0000-4000-8000-000000000001","type":"mcq","front":"q","back":"a","wrong":["1","2","3","4"],"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]'::jsonb, '[]'::jsonb)$q$,
@@ -1013,7 +1028,7 @@ begin
     raise exception 'FAIL 11: B''s weekly cards shown although B hides them: %', j;
   end if;
   if (select (w ->> 'week_cards')::integer from jsonb_array_elements(j -> 'weeks') w where w ->> 'member_id' = current_setting('test_rls.board_me'))
-     <> case when date_trunc('week', v_today::timestamp)::date <= v_today - 1 then 3 else 0 end then
+     <> (case when date_trunc('week', v_today::timestamp)::date <= v_today - 1 then 3 else 0 end) then
     raise exception 'FAIL 11: own weekly cards are wrong: %', j;
   end if;
   if j ? 'total' or position('0b000000-0000-4000-8000-00000000000b' in j::text) > 0 or position('f0000000-0000-4000-8000-000000000020' in j::text) > 0 then
@@ -1108,7 +1123,9 @@ begin
   perform set_config('test_rls.style_invite', j ->> 'invite_token', true);
   perform pg_temp.expect_error($q$select public.create_circle('Bad colour', 'purple', 'plain')$q$, array['22023'], '12: unknown colour accepted');
   perform pg_temp.expect_error($q$select public.create_circle('Bad look', 'tan', 'party')$q$, array['22023'], '12: unknown look accepted');
-  j := public.get_circle(public.create_circle('Default style'));
+  -- Two statements: get_circle is stable, so inside one it can't see the circle just made.
+  v_id := public.create_circle('Default style');
+  j := public.get_circle(v_id);
   if j ->> 'color' <> 'rust' or j ->> 'mascot' <> 'plain' then
     raise exception 'FAIL 12: defaults are wrong: %', j;
   end if;
@@ -1219,11 +1236,13 @@ begin
     raise exception 'FAIL 9: anon has privileges, or clients can delete, on %', v;
   end if;
 
-  -- 10. No function in public or private executable by anon.
+  -- 10. No function in public or private executable by anon. Event trigger functions (Supabase's own
+  -- rls_auto_enable behind its ensure_rls trigger) are skipped: Postgres refuses to call them directly.
   select string_agg(p.oid::regprocedure::text, ', ') into v
   from pg_catalog.pg_proc p
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private')
+    and p.prorettype <> 'pg_catalog.event_trigger'::pg_catalog.regtype
     and has_function_privilege('anon', p.oid, 'EXECUTE')
     and not exists (
       select 1 from pg_catalog.pg_depend d
@@ -1239,6 +1258,7 @@ begin
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private')
     and p.prosecdef
+    and p.prorettype <> 'pg_catalog.event_trigger'::pg_catalog.regtype
     and not coalesce(p.proconfig && array['search_path=""', 'search_path='''''], false);
   if v is not null then
     raise exception 'FAIL 10: security definer without search_path = '''': %', v;

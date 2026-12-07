@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CopyPlus, Download, FolderOpen, FolderPlus, ListChecks, NotebookPen, PenLine, Pencil, Play, RotateCcw, Search, Share2, Trash2, Upload } from 'lucide-react';
 import { CardRow } from '../components/CardRow';
@@ -11,9 +11,12 @@ import { useAccount } from '../lib/auth';
 import { exportDecks } from '../lib/importExport';
 import { deckCounts } from '../components/DeckTable';
 import { DeckTiles } from '../components/DeckTiles';
-import { createDeck, deleteCard, deleteDeck, resetCards, restoreCard, restoreSchedules, updateDeck, useData } from '../lib/store';
+import { bringBackCard, getSnapshot, setDeckPlan, createDeck, deleteCard, deleteDeck, resetCards, restoreCard, restoreSchedules, updateDeck, useData } from '../lib/store';
+import { PlanFlow } from '../components/PlanFlow';
+import { PlanPanel } from '../components/PlanPanel';
+import { examPassed, planLabel, stubbornState, treeToday } from '../lib/plan';
 import { cardsInDeck, cardsInDeckTree, parentOf, subDecksOf, summarizeDeck } from '../lib/deckStats';
-import { CATEGORY_LABEL, cardCategory, isNewCard, latestGrades, TYPE_LABEL, typeOf, type CardCategory } from '../lib/srs';
+import { CATEGORY_LABEL, cardCategory, isNewCard, itemsOf, latestGrades, TYPE_LABEL, typeOf, type CardCategory } from '../lib/srs';
 import { plural, todayKey } from '../lib/dates';
 import { showToast } from '../lib/toast';
 import type { CardType } from '../lib/types';
@@ -39,6 +42,8 @@ function DeckPage({ deckId }: { deckId: string }) {
   const [filter, setFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CardCategory | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
+  const [planFlow, setPlanFlow] = useState<{ mode: 'change' | 'passed'; opener: HTMLElement | null } | null>(null);
+  const today = todayKey();
 
   // The card list shows the deck's own cards; counts, review and reset cover its sub decks too.
   const cards = useMemo(() => cardsInDeck(data, deckId), [data, deckId]);
@@ -60,6 +65,34 @@ function DeckPage({ deckId }: { deckId: string }) {
     );
   }, [cards, filter, categoryFilter, typeFilter, categories]);
   const filtering = filter.trim() !== '' || categoryFilter !== 'all' || typeFilter !== 'all';
+  const isTop = !!deck && !parentOf(data, deck);
+  const plan = isTop ? deck?.plan : undefined;
+  const planToday = useMemo(() => (plan ? treeToday(data, deckId, today) : null), [plan, data, deckId, today]);
+  const stubborn = useMemo(() => {
+    const treePlan = deck ? (parentOf(data, deck) ?? deck).plan : undefined;
+    const out = new Map<string, 'aside' | 'mark'>();
+    if (!treePlan) return out;
+    for (const card of cards) {
+      const states = itemsOf(card).map((i) => stubbornState(treePlan, i.srs));
+      const state = states.includes('aside') ? 'aside' : states.includes('mark') ? 'mark' : null;
+      if (state) out.set(card.id, state);
+    }
+    return out;
+  }, [cards, data, deck]);
+
+  // A passed exam asks once what happens next. A moment later, so it lands after the route focus.
+  const askPassed = !!plan && examPassed(plan, today) && !plan.examPassedSeen;
+  useEffect(() => {
+    if (!askPassed) return;
+    // It grows from, and hands focus back to, the plan's "Change plan" (or "Change" on an empty deck).
+    const timer = window.setTimeout(
+      () => setPlanFlow((f) => f ?? { mode: 'passed', opener: document.querySelector<HTMLElement>('.plan-panel-change, .plan-chip-line .link-btn') }),
+      80,
+    );
+    return () => window.clearTimeout(timer);
+  }, [askPassed]);
+
+  const openPlan = (e: MouseEvent<HTMLButtonElement>) => setPlanFlow({ mode: 'change', opener: e.currentTarget });
 
   if (!deck) {
     return (
@@ -144,12 +177,82 @@ function DeckPage({ deckId }: { deckId: string }) {
           </div>
         </div>
         {deck.description && <p className="page-lede">{deck.description}</p>}
-        <p className="deck-summary">
+        <p className={`deck-summary${isEmpty && plan ? ' plan-chip-line' : ''}`}>
           {summary.total === 0
             ? 'No cards yet.'
             : `${plural(summary.total, 'card')}. ${summary.fresh} new, ${summary.studied} studied.`}
+          {isEmpty && plan && (
+            <>
+              <span className="plan-name-chip">{planLabel(plan, today)}</span>
+              <button type="button" className="link-btn" onClick={openPlan} aria-label={`Change the plan: ${planLabel(plan, today)}`}>
+                Change
+              </button>
+            </>
+          )}
         </p>
-        {!isEmpty && (
+        {parent?.plan && (
+          <p className="plan-quiet">
+            <span>
+              Plan: from <Link to={`/decks/${parent.id}`}>{parent.name}</Link>
+            </span>
+          </p>
+        )}
+        {isTop && !plan && (
+          <p className="plan-quiet">
+            <span>No study plan yet</span>
+            <button type="button" className="btn btn-sm" onClick={openPlan}>
+              Pick a plan
+            </button>
+          </p>
+        )}
+        {!isEmpty && plan && planToday && (
+          <PlanPanel
+            deck={deck}
+            today={today}
+            t={planToday}
+            cards={familyCards.length}
+            onChange={openPlan}
+            onPassed={() => setPlanFlow({ mode: 'passed', opener: document.querySelector<HTMLElement>('.plan-panel-change') })}
+            actions={
+              <>
+                {summary.total > 0 && plan.style !== 'practice' && (
+                  <>
+                    {!plan.paused && (
+                      <Link to={`/decks/${deck.id}/study`} className="btn btn-primary btn-lg">
+                        Start today’s cards
+                      </Link>
+                    )}
+                    <Link to={`/decks/${deck.id}/study?practice=1`} className="btn btn-lg">
+                      Just practice
+                    </Link>
+                    <Link to={`/decks/${deck.id}/quiz`} className="btn btn-lg">
+                      Take a quiz
+                    </Link>
+                  </>
+                )}
+                {summary.total > 0 && plan.style === 'practice' && (
+                  <>
+                    <Link to={`/decks/${deck.id}/study`} className="btn btn-primary btn-lg">
+                      Review
+                    </Link>
+                    <Link to={`/decks/${deck.id}/quiz`} className="btn btn-lg">
+                      Take a quiz
+                    </Link>
+                  </>
+                )}
+                {!parent && (
+                  <button type="button" className="btn btn-lg" onClick={() => setAddingSub(true)}>
+                    Add a sub deck
+                  </button>
+                )}
+                <Link to={`/studio?deck=${deck.id}`} className="btn btn-lg">
+                  Edit cards at Card studio
+                </Link>
+              </>
+            }
+          />
+        )}
+        {!isEmpty && !plan && (
           <div className="btn-row deck-actions">
             {summary.total > 0 && (
               <>
@@ -288,6 +391,11 @@ function DeckPage({ deckId }: { deckId: string }) {
                   key={card.id}
                   card={card}
                   category={categories.get(card.id) ?? 'new'}
+                  stubborn={stubborn.get(card.id)}
+                  onBringBack={() => {
+                    bringBackCard(card.id);
+                    showToast('Card brought back.');
+                  }}
                   onReset={() => {
                     const previous = resetCards([card.id]);
                     if (previous.length)
@@ -307,6 +415,19 @@ function DeckPage({ deckId }: { deckId: string }) {
       )}
 
       <ImportDialog open={importing} onClose={() => setImporting(false)} deckId={deck.id} />
+      {planFlow && (
+        <PlanFlow
+          deck={deck}
+          mode={planFlow.mode}
+          opener={planFlow.opener}
+          onClose={() => {
+            // Shown once: closing it without an answer counts too.
+            const current = getSnapshot().data.decks.find((d) => d.id === deck.id)?.plan;
+            if (planFlow.mode === 'passed' && current && !current.examPassedSeen) setDeckPlan(deck.id, { ...current, examPassedSeen: true });
+            setPlanFlow(null);
+          }}
+        />
+      )}
       {account.status !== 'unavailable' && <ShareDeckDialog open={sharing} onClose={() => setSharing(false)} deck={deck} />}
       <DeckFormDialog
         open={editing}

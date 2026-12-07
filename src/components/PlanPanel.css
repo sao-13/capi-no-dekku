@@ -1,0 +1,161 @@
+/* The deck page's plan: a small retro window above the main buttons. */
+
+.plan-panel {
+  container-type: inline-size;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: 3px 3px 0 var(--ink);
+  overflow: hidden;
+}
+
+.plan-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 7px 14px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+}
+
+.plan-panel-title {
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--note-bar-ink);
+}
+
+/* "Change plan": an underlined text button on the bar. */
+.plan-panel-change {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--note-bar-ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.plan-panel-change:hover {
+  text-decoration-thickness: 2px;
+}
+
+.plan-panel-change:focus-visible {
+  outline: 2px dotted var(--note-bar-ink);
+  outline-offset: 2px;
+}
+
+.plan-panel-body {
+  display: grid;
+  gap: 12px;
+  padding: 12px var(--s2) var(--s2);
+}
+
+/* One row of facts, always one line tall, so new numbers after Change plan don't move the buttons. */
+.plan-panel-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-half) 28px;
+  min-height: 1.5em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.plan-panel-facts strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-panel-paused {
+  gap: var(--s2);
+}
+
+/* Five big buttons fit one row at 1280 wide. */
+.plan-panel-actions .btn-lg {
+  padding: 0 12px;
+}
+
+/* Narrower: a clean grid, the main button on its own row. */
+@container (max-width: 800px) {
+  .plan-panel-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plan-panel-actions > .btn-primary {
+    grid-column: 1 / -1;
+  }
+
+  .plan-panel-actions .btn {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
+}
+
+@container (max-width: 400px) {
+  .plan-panel-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Quiet lines: "No study plan yet", "Plan: from Parent", the plan chip on an empty deck. */
+.plan-quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.plan-quiet a {
+  color: var(--text);
+}
+
+.plan-chip-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.plan-name-chip {
+  padding: 1px var(--s1);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.plan-chip-line .link-btn {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* A link-looking button. */
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration-thickness: 2px;
+}

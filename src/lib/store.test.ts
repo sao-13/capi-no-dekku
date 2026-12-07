@@ -161,3 +161,57 @@ describe('save errors', () => {
     expect(fresh.getSnapshot().data.decks.map((d) => d.id)).toEqual([deck.id]);
   });
 });
+
+describe('study plans', () => {
+  it('sets a plan on top-level decks only, schedules under it, notes the first-met day, and practice changes nothing', async () => {
+    const store = await openTab();
+    const { todayKey, addDays } = await import('./dates');
+    const today = todayKey();
+    const deck = store.createDeck({ name: 'Planned', plan: { style: 'steady', newPerDay: 10, sureness: 'super' } });
+    const sub = store.createDeck({ name: 'Sub', parentId: deck.id, plan: { style: 'practice', newPerDay: 20 } });
+    expect(sub.plan).toBeUndefined();
+    store.setDeckPlan(sub.id, { style: 'practice', newPerDay: 20 });
+    expect(store.getSnapshot().data.decks.find((d) => d.id === sub.id)?.plan).toBeUndefined();
+
+    const card = store.addCard(sub.id, { type: 'basic', front: 'Q', back: 'A' });
+    store.answerPractice(card.id, 'fwd', 1);
+    let data = store.getSnapshot().data;
+    expect(data.cards[0].srs).toEqual(card.srs);
+    expect(data.reviews.at(-1)).toMatchObject({ mode: 'practice', grade: 1, correct: true });
+
+    // Box 1 and 2 under Super sure: 1 day, then round(3 × 0.46) = 1 day.
+    store.answerStudy(card.id, 'fwd', 1);
+    data = store.getSnapshot().data;
+    expect(data.cards[0].srs).toMatchObject({ box: 1, reps: 1, introduced: today, due: addDays(today, 1) });
+    store.answerStudy(card.id, 'fwd', 1);
+    expect(store.getSnapshot().data.cards[0].srs).toMatchObject({ box: 2, introduced: today, due: addDays(today, 1) });
+
+    const before = store.getSnapshot().data.decks.find((d) => d.id === deck.id)!;
+    store.setDeckPlan(deck.id, { ...before.plan!, newPerDay: 30 });
+    const after = store.getSnapshot().data.decks.find((d) => d.id === deck.id)!;
+    expect(after.plan?.newPerDay).toBe(30);
+    expect(after.updatedAt).toBeGreaterThan(before.updatedAt);
+    // Card progress is untouched by a plan change.
+    expect(store.getSnapshot().data.cards[0].srs.box).toBe(2);
+
+    store.bringBackCard(card.id);
+    await store.whenSaved();
+    const reloaded = await openTab();
+    expect(reloaded.getSnapshot().data.decks.find((d) => d.id === deck.id)?.plan?.newPerDay).toBe(30);
+  });
+
+  it('stores a catch-up pile on the first answer of its first day, once', async () => {
+    const store = await openTab();
+    const { todayKey, addDays } = await import('./dates');
+    const today = todayKey();
+    const deck = store.createDeck({ name: 'Pile', plan: { style: 'steady', newPerDay: 0 } });
+    const cards = store.addCards(deck.id, Array.from({ length: 40 }, (_, i) => ({ front: `Q${i}`, back: 'A' })));
+    const late = { box: 2, due: addDays(today, -5), reps: 2, lapses: 0, lastReviewed: 1 };
+    store.restoreSchedules(cards.map((c) => ({ id: c.id, srs: late, variantSrs: undefined })));
+    store.answerStudy(cards[0].id, 'fwd', 1);
+    const plan = () => store.getSnapshot().data.decks.find((d) => d.id === deck.id)?.plan;
+    expect(plan()?.catchUpFrom).toEqual({ day: today, pile: 40 });
+    store.answerStudy(cards[1].id, 'fwd', 1);
+    expect(plan()?.catchUpFrom).toEqual({ day: today, pile: 40 });
+  });
+});

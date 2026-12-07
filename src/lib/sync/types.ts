@@ -1,4 +1,4 @@
-import type { CardType, Occlusion, Srs } from '../types';
+import type { CardType, Occlusion, Srs, StudyPlan } from '../types';
 
 export type SyncTable = 'decks' | 'cards' | 'card_progress';
 
@@ -17,6 +17,8 @@ export interface RemoteDeck {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  /** The study plan (top-level decks). Missing or null on rows from before plans: a pull then keeps the local plan. */
+  plan?: StudyPlan | null;
   /** Pulled rows only. */
   server_updated_at?: string;
 }

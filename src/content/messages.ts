@@ -134,6 +134,27 @@ export const CAPI_TUTORIAL: [string, string][][] = [
   ],
 ];
 
+/**
+ * Study plans. "{n}" is replaced with the card count, "{x}" and "{y}" with today's share and the
+ * waiting pile.
+ */
+
+/** When a deck is imported, Capi picks a plan by its size: 200 cards or more, 50 to 199, under 50. */
+export const CAPI_PLAN_PICK = {
+  big: 'This deck has {n} cards. That’s a big one! I’d pick Steady learning.',
+  steady: 'This deck has {n} cards. I’d pick Steady learning.',
+  practice: 'This deck has {n} cards. I’d pick Just practicing.',
+};
+
+/** Exam prep, after an import. */
+export const CAPI_EXAM = 'Don’t worry about the maths. Just show up each day and I’ll handle the rest!';
+
+/** Card studio, when a Just practicing deck reaches 50 cards. */
+export const CAPI_OFFER_50 = 'That’s 50 cards! Want me to bring them in a few a day?';
+
+/** Home, once a day after missed days. */
+export const CAPI_CATCH_UP = '{y} cards waited for you. Let’s do {x} today and the rest over the next two days.';
+
 /* ------------------------------------------------------------------------------------------ */
 /* Nothing below needs editing. */
 

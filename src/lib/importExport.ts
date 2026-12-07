@@ -9,7 +9,8 @@ import { plural, todayKey } from './dates';
 import { showToast } from './toast';
 import { newSrs, typeOf } from './srs';
 import type { ParsedRow } from './textImport';
-import type { AppData, Card, CardType, DayKey, Deck, Id, Mask, MaskColor, Occlusion, Srs } from './types';
+import type { AppData, Card, CardType, DayKey, Deck, Id, Mask, MaskColor, Occlusion, Srs, StudyPlan } from './types';
+import { readPlan } from './plan';
 
 export const BACKUP_FORMAT = 'capis-deck';
 export const BACKUP_VERSION = 1;
@@ -32,6 +33,7 @@ export interface BackupDeck {
   description: string;
   parentId?: Id;
   createdAt: number;
+  plan?: StudyPlan;
 }
 
 export interface BackupCard {
@@ -167,6 +169,7 @@ export async function exportBackup(data: AppData, options: { deckId?: Id; today:
       description: d.description,
       ...(d.parentId && { parentId: d.parentId }),
       createdAt: d.createdAt,
+      ...(d.plan && { plan: d.plan }),
     })),
     cards: cards.map(exportCard),
     images,
@@ -219,7 +222,8 @@ function readSrs(v: unknown): Srs | null {
   const { box, due, reps, lapses, lastReviewed } = v;
   if (!isNum(box) || typeof due !== 'string' || !DAY.test(due) || !isNum(reps) || !isNum(lapses)) return null;
   if (lastReviewed !== null && !isNum(lastReviewed)) return null;
-  return { box, due, reps, lapses, lastReviewed };
+  const introduced = typeof v.introduced === 'string' && DAY.test(v.introduced) ? v.introduced : undefined;
+  return { box, due, reps, lapses, lastReviewed, ...(introduced && { introduced }) };
 }
 
 function readDeck(v: unknown): BackupDeck | null {
@@ -229,12 +233,14 @@ function readDeck(v: unknown): BackupDeck | null {
   const description = v.description === undefined ? '' : v.description;
   if (!isText(description, DESCRIPTION_MAX)) return null;
   if (v.parentId !== undefined && v.parentId !== null && !isId(v.parentId)) return null;
+  const plan = readPlan(v.plan);
   return {
     id: v.id,
     name,
     description,
     ...(isId(v.parentId) && { parentId: v.parentId }),
     createdAt: isNum(v.createdAt) ? v.createdAt : NaN,
+    ...(plan && { plan }),
   };
 }
 
@@ -451,7 +457,7 @@ export function planBackupImport(data: AppData, backup: Backup, options: { keepP
     id,
     name: deck.name,
     description: deck.description,
-    ...(parentId && (liveDecks.has(parentId) || fresh.has(parentId)) && isTopLevel(parentId) && { parentId }),
+    ...(parentId && (liveDecks.has(parentId) || fresh.has(parentId)) && isTopLevel(parentId) ? { parentId } : deck.plan && { plan: deck.plan }),
     createdAt: Number.isFinite(deck.createdAt) ? deck.createdAt : now - order,
     updatedAt: now,
     deletedAt: null,

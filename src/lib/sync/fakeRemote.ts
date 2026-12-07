@@ -235,7 +235,10 @@ export class FakeServer {
     const ownDeck = (id: string | null) => id === null || state.decks.get(id)?.userId === userId;
     let deckCount = 0;
     for (const sub of [false, true]) {
-      const phase = decks.filter((d) => (d.parent_id != null) === sub).map((d) => ({ ...d, description: d.description ?? '' }));
+      // As sync_push: a row without a plan keeps the one stored (coalesce).
+      const phase = decks
+        .filter((d) => (d.parent_id != null) === sub)
+        .map((d) => ({ ...d, description: d.description ?? '', plan: d.plan ?? (state.decks.get(d.id)?.userId === userId ? state.decks.get(d.id)?.row.plan : null) ?? null }));
       deckCount += write(state.decks, phase, (d) => d.id, (d) => ownDeck(d.parent_id ?? null), 2000);
     }
     const cardRows = cards.map((c) => ({ ...c, type: c.type ?? 'basic' }));
@@ -425,6 +428,7 @@ function validateDeck(d: RemoteDeck) {
   if (typeof d.name !== 'string' || chars(d.name) < 1 || chars(d.name) > 200) throw check('deck name');
   if (d.description != null && (typeof d.description !== 'string' || chars(d.description) > 2000)) throw check('deck description');
   if (d.parent_id != null && d.parent_id === d.id) throw check('parent is self');
+  if (d.plan != null && (typeof d.plan !== 'object' || Array.isArray(d.plan) || JSON.stringify(d.plan).length > 4096)) throw check('deck plan');
 }
 
 function validateCard(c: RemoteCard) {

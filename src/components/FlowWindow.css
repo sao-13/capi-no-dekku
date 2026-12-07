@@ -1,0 +1,119 @@
+/* The deck and plan window: one window whose content changes, over a dimmed, blurred page (like the timer). */
+
+.flow-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  /* The last row lifts the window a little above the middle, so Capi on the floor stays in view.
+     It only takes space the window doesn't need. */
+  grid-template-rows: minmax(0, 1fr) max-content minmax(0, 1fr) minmax(0, 144px);
+  justify-items: center;
+  padding: var(--s2);
+}
+
+.flow-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--overlay);
+  backdrop-filter: blur(6px);
+}
+
+.flow-window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  grid-row: 2;
+  width: min(var(--flow-w), 100%);
+  max-height: calc(100dvh - 2 * var(--s2));
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.flow-window.is-narrow {
+  --flow-w: 520px;
+}
+
+.flow-window.is-medium {
+  --flow-w: 600px;
+}
+
+.flow-window.is-wide {
+  --flow-w: 980px;
+}
+
+/* The Study plan window is a retro window of its own: ink frame, hard shadow, its own title bar. */
+.flow-window.is-plan {
+  --flow-w: 640px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* Long steps scroll inside the window, not the page. */
+.flow-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.flow-content {
+  display: grid;
+}
+
+.flow-step {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+}
+
+.flow-step[hidden] {
+  display: none;
+}
+
+.flow-head {
+  display: grid;
+  gap: 12px;
+}
+
+.flow-kicker {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.flow-title {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-tight);
+}
+
+/* Focus lands on the heading only so screen readers start there; it isn't a control, so no ring. */
+.flow-title:focus,
+.flow-title:focus-visible {
+  outline: none;
+}
+
+.flow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s1);
+}
+
+@media (max-width: 860px) {
+  .flow-layer {
+    padding: var(--s1);
+  }
+
+  .flow-window {
+    max-height: calc(100dvh - 2 * var(--s1));
+  }
+
+  .flow-step {
+    padding: var(--s3) var(--s2);
+  }
+}

@@ -13,6 +13,47 @@ export interface Deck {
   updatedAt: number;
   /** Set when deleted. Deleted records stay in IndexedDB as tombstones; pages never see them. */
   deletedAt: number | null;
+  /** Top-level decks only; sub decks follow their parent's. Missing means no plan: studied as before plans existed. */
+  plan?: StudyPlan;
+}
+
+export type PlanStyle = 'practice' | 'steady' | 'exam' | 'custom';
+/** How sure the learner wants to be: 85%, 90% or 95% recall. */
+export type Sureness = 'pretty' | 'very' | 'super';
+
+/** How a deck tree is paced. Every field but style and newPerDay is optional; lib/plan.ts fills the defaults. */
+export interface StudyPlan {
+  style: PlanStyle;
+  /** New items a day (steady, custom). Exam prep works its own number out each day. */
+  newPerDay: number;
+  /** Default 'very'. */
+  sureness?: Sureness;
+  /** The recall target from Advanced settings, 0.70 to 0.97. Unset: from sureness. */
+  retention?: number;
+  /** Default 200. */
+  maxReviewsPerDay?: number;
+  /** Minutes an "Almost" item waits, one step per Almost, the last repeating. Default [5]. */
+  learningSteps?: number[];
+  /** "Didn't understand" comes back after this many cards. Default 3. */
+  slipAfterCards?: number;
+  /** An item with this many lapses is stubborn. Default 8. */
+  stubbornAfter?: number;
+  /** 'aside' leaves stubborn items out of today's cards. Unset: 'aside' for Custom, 'mark' for the rest. */
+  stubbornAction?: 'aside' | 'mark';
+  /** Longest gap in days; null or missing means no limit. */
+  maxIntervalDays?: number | null;
+  /** At most one item of a card a day. Default true. */
+  sidesApart?: boolean;
+  /** Interval multiplier from "Tune to my answers", 0.5 to 2. Default 1. */
+  tune?: number;
+  examDate?: DayKey;
+  paused?: boolean;
+  /** The 50-card offer was shown. */
+  offered50?: boolean;
+  /** The "test day has passed" window was shown. */
+  examPassedSeen?: boolean;
+  /** A missed-days pile being spread over three days: the day it started and how many reviews were waiting then. */
+  catchUpFrom?: { day: DayKey; pile: number };
 }
 
 export interface Srs {
@@ -22,6 +63,8 @@ export interface Srs {
   reps: number;
   lapses: number;
   lastReviewed: number | null;
+  /** The day the item got its first study answer. Unset on new and reset items. */
+  introduced?: DayKey;
 }
 
 export type CardType = 'basic' | 'reversed' | 'cloze' | 'occlusion' | 'mcq' | 'typein';
@@ -77,7 +120,8 @@ export interface Card {
   variantSrs?: Record<string, Srs>;
 }
 
-export type ReviewMode = 'study' | 'quiz';
+/** practice: answered in a practice session, which never changes schedules. */
+export type ReviewMode = 'study' | 'quiz' | 'practice';
 
 /** Study rating: 1 understood well, 2 almost (back in 5 minutes), 3 didn't understand. */
 export type Grade = 1 | 2 | 3;

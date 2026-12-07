@@ -16,7 +16,8 @@ import { deckPath } from '../lib/deckStats';
 import { plural, todayKey } from '../lib/dates';
 import { importData, useData } from '../lib/store';
 import { showToast } from '../lib/toast';
-import type { Id } from '../lib/types';
+import { ding } from '../lib/sound';
+import type { Id, StudyPlan } from '../lib/types';
 import './ImportDialog.css';
 
 interface Props {
@@ -94,7 +95,24 @@ function summary(counts: ImportCounts, unreadable: { line: number; reason: Unrea
 
 const preview = (text: string, cloze: boolean) => plainText(cloze ? clozeAllRevealed(text) : text);
 
-function ImportForm({ onClose, deckId }: { onClose: () => void; deckId?: Id }) {
+/** A text import into a new deck, waiting for its study plan. */
+export interface PlanRequest {
+  count: number;
+  deckName: string;
+  finish: (studyPlan: StudyPlan) => void;
+}
+
+interface FormProps {
+  /** Cancel. */
+  onClose: () => void;
+  /** After importing; defaults to onClose. */
+  onDone?: () => void;
+  deckId?: Id;
+  /** My decks: a text import into a new deck asks for a study plan first, so its button says Next. */
+  onNext?: (request: PlanRequest) => void;
+}
+
+export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormProps) {
   const data = useData();
   const navigate = useNavigate();
   const ids = { file: useId(), fileError: useId(), paste: useId(), pasteError: useId(), dest: useId(), name: useId(), nameError: useId(), custom: useId(), customCard: useId() };
@@ -190,15 +208,26 @@ function ImportForm({ onClose, deckId }: { onClose: () => void; deckId?: Id }) {
       document.getElementById(ids.name)?.focus();
       return;
     }
+    const asksPlan = !!onNext && toNewDeck && !backup;
+    if (asksPlan) {
+      const chosen = plan;
+      onNext({ count: total, deckName: deckName.trim(), finish: (studyPlan) => void finish(chosen, studyPlan) });
+      return;
+    }
+    await finish(plan);
+  }
+
+  async function finish(chosen: NonNullable<typeof plan>, studyPlan?: StudyPlan) {
     setBusy(true);
     let imagesFailed = 0;
     if (backup) imagesFailed = (await writeBackupImages(backup)).failed;
-    const result = importData(plan);
+    const result = importData(chosen, { studyPlan });
     const added = result.cards ? `Added ${plural(result.cards, 'card')}.` : `Added ${plural(result.decks, 'deck')}.`;
     const skipped = result.duplicates ? ` Skipped ${plural(result.duplicates, 'duplicate')}.` : '';
     const images = imagesFailed ? ` ${plural(imagesFailed, 'card image')} couldn’t be saved.` : '';
     showToast(`${added}${skipped}${images}`, imagesFailed ? { tone: 'error' } : {});
-    onClose();
+    if (studyPlan) ding();
+    onDone();
     if (!backup && toNewDeck && result.deckId) navigate(`/decks/${result.deckId}`);
   }
 
@@ -433,7 +462,11 @@ function ImportForm({ onClose, deckId }: { onClose: () => void; deckId?: Id }) {
           Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={!canImport}>
-          {backup && total === 0 && counts && counts.decks > 0 ? `Import ${plural(counts.decks, 'deck')}` : `Import ${plural(total, 'card')}`}
+          {onNext && toNewDeck && !backup
+            ? 'Next'
+            : backup && total === 0 && counts && counts.decks > 0
+              ? `Import ${plural(counts.decks, 'deck')}`
+              : `Import ${plural(total, 'card')}`}
         </button>
       </div>
     </form>

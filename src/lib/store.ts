@@ -7,9 +7,10 @@ import { sortForDisplay } from './repo/normalize';
 import { latestStamp, stampChanges } from './repo/stamp';
 import { TABLES, emptyChanges, type ChangeSet, type TableName } from './repo/types';
 import { uid } from './repo/uuid';
-import { itemsOf, newSrs, schedule, withVariantSrs } from './srs';
+import { catchUpStart, planFor, planSchedule, rootDeck } from './plan';
+import { itemsOf, newSrs, withVariantSrs } from './srs';
 import { DATA_KEY, emptyData } from './storage';
-import type { AppData, Card, CardType, Deck, Grade, Id, Occlusion, QuizResult, Review, Srs } from './types';
+import type { AppData, Card, CardType, Deck, Grade, Id, Occlusion, QuizResult, Review, Srs, StudyPlan } from './types';
 
 export { uid };
 
@@ -214,14 +215,17 @@ export function useData(): AppData {
 /* Decks */
 
 /** A parentId that isn't a top-level deck is dropped, so sub decks stay one level deep. */
-export function createDeck(input: { name: string; description?: string; parentId?: Id }): Deck {
+export function createDeck(input: { name: string; description?: string; parentId?: Id; plan?: StudyPlan }): Deck {
   const now = tick();
   const parent = input.parentId ? snapshot.data.decks.find((d) => d.id === input.parentId) : undefined;
+  const sub = !!parent && !parentOf(snapshot.data, parent);
   const deck: Deck = {
     id: uid(),
     name: input.name.trim(),
     description: (input.description ?? '').trim(),
-    ...(parent && !parentOf(snapshot.data, parent) && { parentId: parent.id }),
+    ...(sub && { parentId: parent.id }),
+    // Only top-level decks carry a plan; sub decks follow their parent's.
+    ...(!sub && input.plan && { plan: input.plan }),
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
@@ -243,6 +247,15 @@ export function updateDeck(id: Id, patch: Partial<Pick<Deck, 'name' | 'descripti
         : deck,
     ),
   }));
+}
+
+/** Sets or replaces a top-level deck's study plan. Card progress is never touched. */
+export function setDeckPlan(id: Id, plan: StudyPlan) {
+  commit((d) => {
+    const deck = d.decks.find((x) => x.id === id);
+    if (!deck || parentOf(d, deck)) return d;
+    return { ...d, decks: d.decks.map((x) => (x.id === id ? { ...x, plan } : x)) };
+  });
 }
 
 /** Removes a deck, its sub decks and all their cards. Review history is kept so streaks and the activity grid stay true. */
@@ -392,8 +405,22 @@ export function restoreSchedules(previous: CardSchedule[]) {
   }));
 }
 
+/** "Bring back" for a set-aside card: its slips start over, so it is in today's cards again. */
+export function bringBackCard(id: Id) {
+  commit((d) => ({
+    ...d,
+    cards: d.cards.map((card) => {
+      if (card.id !== id) return card;
+      let next = card;
+      for (const item of itemsOf(card)) if (item.srs.lapses > 0) next = withVariantSrs(next, item.variant, { ...item.srs, lapses: 0 });
+      return next;
+    }),
+  }));
+}
+
 /* Studying */
 
+/** A study answer: schedules the item under its deck tree's plan, and notes the day it was first met. */
 export function answerStudy(cardId: Id, variant: string, grade: Grade) {
   const today = todayKey();
   const now = tick();
@@ -415,12 +442,42 @@ export function answerStudy(cardId: Id, variant: string, grade: Grade) {
       updatedAt: now,
       deletedAt: null,
     };
-    const next = withVariantSrs(card, variant, schedule(item.srs, grade, today, now));
+    const scheduled = planSchedule(item.srs, grade, today, now, planFor(d, card.deckId));
+    const next = withVariantSrs(card, variant, item.srs.reps === 0 ? { ...scheduled, introduced: today } : scheduled);
+    // The first answer on a catch-up's first day keeps the pile, so days 2 and 3 can still share it out.
+    const root = rootDeck(d, card.deckId);
+    const catchUpFrom = root && catchUpStart(d, root.id, today);
     return {
       ...d,
+      ...(root && catchUpFrom && { decks: d.decks.map((x) => (x.id === root.id ? { ...x, plan: { ...x.plan!, catchUpFrom } } : x)) }),
       cards: d.cards.map((c) => (c.id === cardId ? next : c)),
       reviews: [...d.reviews, review],
     };
+  }, now);
+}
+
+/** A practice answer: counts for EXP, streak and activity, and never changes a schedule. */
+export function answerPractice(cardId: Id, variant: string, grade: Grade) {
+  const today = todayKey();
+  const now = tick();
+  commit((d) => {
+    const card = d.cards.find((c) => c.id === cardId);
+    if (!card) return d;
+    const review: Review = {
+      id: uid(),
+      cardId,
+      variant,
+      deckId: card.deckId,
+      ts: now,
+      day: today,
+      mode: 'practice',
+      correct: grade === 1,
+      grade,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+    return { ...d, reviews: [...d.reviews, review] };
   }, now);
 }
 
@@ -468,13 +525,16 @@ export interface ImportResult extends ImportCounts {
  * Adds an import in one commit. The plan is made again against the current data, since decks may
  * have changed while the preview was open. Backup images must already be written (writeBackupImages).
  */
-export function importData(plan: ImportPlan): ImportResult {
+export function importData(plan: ImportPlan, options: { studyPlan?: StudyPlan } = {}): ImportResult {
   const today = todayKey();
   const now = tick();
   let final = plan;
   commit((d) => {
     final = planImport(d, plan.source, { today, now });
     if (final.decks.length === 0 && final.cards.length === 0) return d;
+    // A text import's new deck is made here, so its plan goes on in the same commit.
+    const made = options.studyPlan && plan.source.kind === 'text' && final.deckId;
+    if (made) final = { ...final, decks: final.decks.map((deck) => (deck.id === made && !deck.parentId ? { ...deck, plan: options.studyPlan } : deck)) };
     const received = new Set(final.cards.map((c) => c.deckId));
     const decks = [...final.decks, ...d.decks.map((deck) => (received.has(deck.id) ? { ...deck, updatedAt: now } : deck))];
     // Backup records keep their createdAt, so put everything where a reload would show it.

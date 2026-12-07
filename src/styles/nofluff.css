@@ -113,10 +113,28 @@
   display: revert;
 }
 
+/* Sign-in member card: no Capi in the title bar and no hard shadow. */
+:root[data-fluff='off'] .member-capi {
+  display: none;
+}
+
+:root[data-fluff='off'] .member-card {
+  box-shadow: none;
+}
+
 :root[data-fluff='off'] .tomato:hover .tomato-art {
   transform: none;
 }
 
 :root[data-fluff='off'] .page-skeleton-bar {
+  animation: none;
+}
+
+/* Study plans: the deck window's scrim stays plain, and the next card arrives without sliding. */
+:root[data-fluff='off'] .flow-scrim {
+  backdrop-filter: none;
+}
+
+:root[data-fluff='off'] .index-card.is-next {
   animation: none;
 }

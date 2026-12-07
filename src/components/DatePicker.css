@@ -1,0 +1,133 @@
+/* Date picker: a month grid in a sunken field, square days, the picked one inverted. */
+
+.date-picker {
+  display: grid;
+  gap: var(--s1);
+  justify-items: start;
+}
+
+/* The field: a sunken box with the picked day, like a text field; it opens the month grid. */
+.date-field.input {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  width: 240px;
+  max-width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.date-field svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.date-field-empty {
+  color: var(--muted);
+}
+
+.date-picker-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  padding-top: var(--s-half);
+}
+
+.date-picker-cal[hidden] {
+  display: none;
+}
+
+.date-picker-cal {
+  display: grid;
+  gap: var(--s-half);
+  padding: var(--s1);
+  border: 2px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: inset 2px 2px 0 var(--field-shade);
+}
+
+.date-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1);
+}
+
+.date-picker-month {
+  font-family: var(--font-serif);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.date-picker-grid {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-picker-grid th {
+  padding-bottom: var(--s-half);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.date-picker-grid abbr {
+  text-decoration: none;
+}
+
+.date-picker-grid td {
+  padding: 1px;
+  text-align: center;
+}
+
+.date-picker-day {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.date-picker-day:hover:not([aria-disabled='true']) {
+  border-color: var(--ink);
+  background: var(--surface-raised);
+}
+
+.date-picker-day[aria-disabled='true'] {
+  color: var(--muted);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.date-picker-day.is-today {
+  border: 1px dotted var(--ink);
+  text-decoration: none;
+}
+
+.date-picker-day.is-picked {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.date-picker-day:focus-visible {
+  outline: 2px dotted var(--focus-ink);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .date-picker-day {
+    width: 40px;
+    height: 40px;
+  }
+}

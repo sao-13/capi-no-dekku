@@ -1,10 +1,14 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { CalendarCheck, Check, FolderOpen, Lightbulb, ListChecks, RotateCcw, X } from 'lucide-react';
+import { CalendarCheck, Check, Dumbbell, FolderOpen, Lightbulb, ListChecks, RotateCcw, X } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
-import { answerStudy, useData } from '../lib/store';
+import { answerPractice, answerStudy, useData } from '../lib/store';
 import { deckFamilyIds } from '../lib/deckStats';
 import { describeInterval, itemsOf, nextDueDay, nextIntervalDays, typeOf, TYPE_LABEL, type Item } from '../lib/srs';
+import { isPaced, learningStepsOf, nextIntervalUnder, planFor, practiceQueue, rootDeck, slipAfterOf, studyQueue, tomorrowFor } from '../lib/plan';
+import { fmt } from '../components/PlanSteps';
+import { useSettings } from '../lib/settings';
+import { ding } from '../lib/sound';
 import { faces } from '../components/CardContent';
 import { RichText } from '../components/RichText';
 import { OcclusionView } from '../components/OcclusionView';
@@ -23,25 +27,18 @@ import { formatRelativeDay, plural, todayKey } from '../lib/dates';
 import type { AppData, DayKey, Grade } from '../lib/types';
 import './Study.css';
 
-const NEW_PER_SESSION = 20;
-/** "Almost" holds a card back this long, unless nothing else is left to show. */
-const ALMOST_HOLD_MS = 5 * 60 * 1000;
-/** "Didn't understand" (and a wrong Multiple Choice answer) comes back after this many other cards; Type-in comes back next. */
-const AGAIN_AFTER = 3;
+/** How long the next card takes to slide in; presses meanwhile are ignored, so none skips a card. */
+const ARRIVE_MS = 180;
 
-/** Due reviews first (oldest first), then up to NEW_PER_SESSION new items in the order they were written. */
-function buildQueue(data: AppData, deckId: string | undefined, today: DayKey, ahead: boolean): string[] {
-  const family = deckId ? deckFamilyIds(data, deckId) : null;
-  const items = data.cards.filter((c) => !family || family.has(c.deckId)).flatMap(itemsOf);
-  if (ahead) return items.sort((a, b) => a.srs.due.localeCompare(b.srs.due) || a.card.createdAt - b.card.createdAt).map((i) => i.key);
-  const due = items.filter((i) => i.srs.due <= today);
-  const reviews = due.filter((i) => i.srs.reps > 0).sort((a, b) => a.srs.due.localeCompare(b.srs.due));
-  const fresh = due
-    .filter((i) => i.srs.reps === 0)
-    .sort((a, b) => a.card.createdAt - b.card.createdAt)
-    .slice(0, NEW_PER_SESSION);
-  return [...reviews, ...fresh].map((i) => i.key);
+/**
+ * Due reviews first (oldest first), then new items in the order they were written: up to 20 a session
+ * without a plan, today's share under one (lib/plan.ts). Practice: every card, due first.
+ */
+function buildQueue(data: AppData, deckId: string | undefined, today: DayKey, ahead: boolean, practice: boolean): string[] {
+  return practice ? practiceQueue(data, deckId) : studyQueue(data, deckId, today, ahead);
 }
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Reveal part of each word: a third per hint level, at least the first letter. */
 function hintFor(answer: string, level: number): string {
@@ -67,10 +64,16 @@ export function Study() {
   const data = useData();
   const deck = deckId ? data.decks.find((d) => d.id === deckId) : undefined;
   const today = todayKey();
+  const { noFluff } = useSettings();
+  const treePlan = deckId ? planFor(data, deckId) : undefined;
+  // Studying ahead never runs past a paced plan: it becomes practice, which leaves the plan alone.
+  const practice = params.get('practice') === '1' || (ahead && isPaced(treePlan));
+  /** Today's cards under a plan: the plan's pill, hints and end screen. */
+  const planned = !practice && !!deckId && isPaced(treePlan);
 
   // The queue is fixed when the session starts (or restarts); answers update the store without reshuffling it.
   const [sessionKey, setSessionKey] = useState(0);
-  const [queue, setQueue] = useState<string[]>(() => buildQueue(data, deckId, today, ahead));
+  const [queue, setQueue] = useState<string[]>(() => buildQueue(data, deckId, today, ahead, practice));
   const [position, setPosition] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [tally, setTally] = useState<Tally>({ firstTry: new Map(), answers: 0 });
@@ -85,25 +88,37 @@ export function Study() {
   const typedRef = useRef<HTMLTextAreaElement>(null);
   /** Queue keys rated "Almost", with the time they may come back. */
   const holds = useRef(new Map<string, number>());
+  /** How many times each queue key was rated "Almost", for the plan's learning steps. */
+  const almosts = useRef(new Map<string, number>());
+  /** Until when the next card is still sliding in. */
+  const arriving = useRef(0);
+  const settling = () => Date.now() < arriving.current;
+  // The position last answered and last revealed: two key presses in one tick see the same stale state,
+  // so these keep a card from being answered (or checked) twice whatever the motion setting.
+  const answeredAt = useRef(-1);
+  const revealedAt = useRef(-1);
   const notesOpen = useNotesOpen();
 
   const restart = useCallback(
     (studyAhead: boolean) => {
-      setQueue(buildQueue(data, deckId, todayKey(), studyAhead));
+      setQueue(buildQueue(data, deckId, todayKey(), studyAhead, practice));
       setPosition(0);
+      answeredAt.current = -1;
+      revealedAt.current = -1;
       setFlipped(false);
       setTyped('');
       setTypedResult(null);
       holds.current = new Map();
+      almosts.current = new Map();
       setTally({ firstTry: new Map(), answers: 0 });
       setSessionKey((k) => k + 1);
       cheers.reset();
     },
-    [data, deckId, cheers],
+    [data, deckId, cheers, practice],
   );
 
-  // Rebuild when the route or "study ahead" changes.
-  const routeKey = `${deckId ?? 'all'}:${ahead}`;
+  // Rebuild when the route, "study ahead" or practice changes.
+  const routeKey = `${deckId ?? 'all'}:${ahead}:${practice}`;
   const lastRoute = useRef(routeKey);
   useEffect(() => {
     if (lastRoute.current !== routeKey) {
@@ -143,6 +158,7 @@ export function Study() {
   }, [current?.key, position, isTypein, flipped]);
 
   const flip = useCallback(() => {
+    if (settling()) return;
     setFlipped(true);
     whoosh();
     requestAnimationFrame(() => answerRef.current?.focus({ preventScroll: true }));
@@ -150,10 +166,13 @@ export function Study() {
 
   const answer = useCallback(
     (grade: Grade) => {
-      if (!current || !flipped) return;
+      if (!current || !flipped || settling() || answeredAt.current === position) return;
+      answeredAt.current = position;
       // Multiple Choice and Type-in answers are cheered when checked; the rest when rated.
       if (!isMcq && !isTypein) cheers.record(grade === 1);
-      answerStudy(current.card.id, current.variant, grade);
+      (practice ? answerPractice : answerStudy)(current.card.id, current.variant, grade);
+      // Learning steps and the slip gap come from the card's plan; without one they are 5 minutes and 3 cards.
+      const cardPlan = practice ? undefined : planFor(data, current.card.deckId);
       setTally((t) => {
         const firstTry = new Map(t.firstTry);
         if (!firstTry.has(current.key)) firstTry.set(current.key, grade === 1);
@@ -164,10 +183,13 @@ export function Study() {
       const holdUntil = holds.current;
       holdUntil.delete(current.key);
       const rest = liveQueue.slice(position + 1);
-      if (grade === 3) rest.splice(isTypein ? 0 : Math.min(AGAIN_AFTER, rest.length), 0, current.key);
+      if (grade === 3) rest.splice(isTypein ? 0 : Math.min(slipAfterOf(cardPlan), rest.length), 0, current.key);
       if (grade === 2) {
+        const steps = learningStepsOf(cardPlan);
+        const nth = almosts.current.get(current.key) ?? 0;
+        almosts.current.set(current.key, nth + 1);
         rest.push(current.key);
-        holdUntil.set(current.key, now + ALMOST_HOLD_MS);
+        holdUntil.set(current.key, now + steps[Math.min(nth, steps.length - 1)] * 60_000);
       }
       // A card on hold waits behind any ready card; if every card left is on hold, the soonest comes now.
       const held = (key: string) => (holdUntil.get(key) ?? 0) > now;
@@ -188,25 +210,28 @@ export function Study() {
       setTyped('');
       setTypedResult(null);
       setPosition((p) => p + 1);
+      if (!noFluff && !reducedMotion()) arriving.current = Date.now() + ARRIVE_MS;
       requestAnimationFrame(() => (typedRef.current ?? stageRef.current)?.focus({ preventScroll: true }));
     },
-    [current, flipped, isMcq, isTypein, cheers, position, liveQueue],
+    [current, flipped, isMcq, isTypein, cheers, position, liveQueue, practice, data, noFluff],
   );
 
   const choose = useCallback(
     (i: number) => {
-      if (!current || chosen !== null || ruledOut.has(i)) return;
+      if (!current || chosen !== null || ruledOut.has(i) || settling() || revealedAt.current === position) return;
+      revealedAt.current = position;
       setChosen(i);
       setFlipped(true);
       whoosh();
       cheers.record(options[i] === current.card.back);
       requestAnimationFrame(() => answerRef.current?.querySelector<HTMLButtonElement>('.mcq-next')?.focus());
     },
-    [current, chosen, ruledOut, options, cheers],
+    [current, chosen, ruledOut, options, cheers, position],
   );
 
   const checkTyped = useCallback(() => {
-    if (!current || flipped || !isTypein) return;
+    if (!current || flipped || !isTypein || settling() || revealedAt.current === position) return;
+    revealedAt.current = position;
     const result = gradeTyped(typed, faces(current.card, current.variant).answer);
     setTypedResult(result);
     setFlipped(true);
@@ -214,7 +239,7 @@ export function Study() {
     cheers.record(result.correct);
     // Focus leaves the answer box so 1/2/3, Space and Enter rate the card.
     requestAnimationFrame(() => answerRef.current?.focus({ preventScroll: true }));
-  }, [current, flipped, isTypein, typed, cheers]);
+  }, [current, flipped, isTypein, typed, cheers, position]);
 
   const hint = useCallback(() => {
     if (!current || flipped) return;
@@ -235,8 +260,8 @@ export function Study() {
       if (target.closest('input, textarea, select, dialog')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (!current) return;
-      // A held-down key must not flip a card and then rate or skip it.
-      if (e.repeat) {
+      // A held-down key must not flip a card and then rate or skip it, nor a press while the next card slides in.
+      if (e.repeat || settling()) {
         if ([' ', 'Enter', '1', '2', '3'].includes(e.key)) e.preventDefault();
         return;
       }
@@ -285,6 +310,11 @@ export function Study() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [current, flipped, flip, answer, isMcq, isTypein, options, choose, chosen, hint]);
+
+  // Today's plan done: the same ding as a finished deck.
+  useEffect(() => {
+    if (finished && planned) ding();
+  }, [finished, planned]);
 
   const backTo = deck ? `/decks/${deck.id}` : '/';
   const backLabel = deck ? deck.name : 'Today';
@@ -336,6 +366,16 @@ export function Study() {
     }
     const nextDue = pool.map(nextDueDay).sort()[0];
     const nextCount = pool.flatMap(itemsOf).filter((i) => i.srs.due === nextDue).length;
+    const treeRoot = deck && treePlan && treePlan.style !== 'practice' ? rootDeck(data, deck.id) : undefined;
+    const next = treeRoot && !treePlan?.paused ? tomorrowFor(data, treeRoot.id, today) : null;
+    // A paced or paused plan decides what comes up, so the next-due day and "study ahead" don't apply there.
+    const caughtUpLine = treePlan?.paused
+      ? 'Your plan is paused, so no cards come up until you resume it.'
+      : next
+        ? `Nothing is left on today’s plan. Tomorrow: ${fmt(next.fresh)} new · ${fmt(next.reviews)} to refresh.`
+        : `Nothing is due ${deck ? 'in this deck ' : ''}today. ${
+            nextCount === 1 ? 'One card comes' : `${nextCount} cards come`
+          } back ${formatRelativeDay(nextDue)}. Studying ahead still counts toward your streak.`;
     return (
       <div className="sheet">
         <div className="page">
@@ -345,18 +385,23 @@ export function Study() {
             headingLevel="h1"
             actions={
               <>
-                <button type="button" className="btn btn-primary" onClick={() => setParams({ ahead: '1' })}>
-                  Study ahead anyway
-                </button>
+                {deck && treePlan && treePlan.style !== 'practice' ? (
+                  <Link to={`/decks/${deck.id}/study?practice=1`} className="btn btn-primary">
+                    <Dumbbell size={16} aria-hidden="true" />
+                    Just practice
+                  </Link>
+                ) : (
+                  <button type="button" className="btn btn-primary" onClick={() => setParams({ ahead: '1' })}>
+                    Study ahead anyway
+                  </button>
+                )}
                 <Link to={backTo} className="btn">
                   Back to {backLabel}
                 </Link>
               </>
             }
           >
-            {`Nothing is due ${deck ? 'in this deck ' : ''}today. ${
-              nextCount === 1 ? 'One card comes' : `${nextCount} cards come`
-            } back ${formatRelativeDay(nextDue)}. Studying ahead still counts toward your streak.`}
+            {caughtUpLine}
           </EmptyState>
         </div>
       </div>
@@ -369,6 +414,74 @@ export function Study() {
     const upcoming = pool.flatMap(itemsOf).filter((i) => i.srs.due > today);
     const nextDue = upcoming.map((i) => i.srs.due).sort()[0];
     const nextCount = nextDue ? upcoming.filter((i) => i.srs.due === nextDue).length : 0;
+    const lede =
+      unique === firstTryKnown
+        ? `You knew all ${plural(unique, 'card')} on the first try.`
+        : unique - firstTryKnown === 1
+          ? `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other one until it stuck.`
+          : `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other ${unique - firstTryKnown} until they stuck.`;
+    const summary = (
+      <>
+        <p className="page-lede">{lede}</p>
+        <dl className="session-facts">
+          <div>
+            <dt>Cards reviewed</dt>
+            <dd>{unique}</dd>
+          </div>
+          <div>
+            <dt>Answers given</dt>
+            <dd>{tally.answers}</dd>
+          </div>
+          <div>
+            <dt>Next review</dt>
+            <dd className="session-next">{nextDue ? `${plural(nextCount, 'card')} ${formatRelativeDay(nextDue)}` : 'Nothing scheduled'}</dd>
+          </div>
+        </dl>
+      </>
+    );
+    if (planned && deck) {
+      const root = rootDeck(data, deck.id) ?? deck;
+      const tomorrow = tomorrowFor(data, root.id, today);
+      return (
+        <SessionDone
+          backTo={backTo}
+          backLabel={backLabel}
+          kicker="Session"
+          deckName={deck.name}
+          cardKey={sessionKey}
+          pills={
+            <>
+              <p className="session-pill session-exp">+{cheers.earned} EXP</p>
+              <p className="session-pill">{plural(unique, 'card')}</p>
+            </>
+          }
+          actions={
+            <>
+              <Link to={`/decks/${deck.id}/study?practice=1`} className="btn">
+                Practice more (won’t change your plan)
+              </Link>
+              <Link to={backTo} className="btn btn-primary btn-lg">
+                Back to the deck
+              </Link>
+            </>
+          }
+        >
+          <p className="page-lede">{lede}</p>
+          <dl className="session-facts session-facts-plan">
+            <div>
+              <dt>Today’s plan</dt>
+              <dd>Done</dd>
+            </div>
+            <div>
+              <dt>Tomorrow</dt>
+              <dd>
+                {fmt(tomorrow.fresh)} new · {fmt(tomorrow.reviews)} to refresh
+              </dd>
+            </div>
+          </dl>
+        </SessionDone>
+      );
+    }
     return (
       <SessionDone
         backTo={backTo}
@@ -397,27 +510,7 @@ export function Study() {
           </>
         }
       >
-        <p className="page-lede">
-          {unique === firstTryKnown
-            ? `You knew all ${plural(unique, 'card')} on the first try.`
-            : unique - firstTryKnown === 1
-              ? `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other one until it stuck.`
-              : `You knew ${firstTryKnown} of ${plural(unique, 'card')} on the first try, and went back over the other ${unique - firstTryKnown} until they stuck.`}
-        </p>
-        <dl className="session-facts">
-          <div>
-            <dt>Cards reviewed</dt>
-            <dd>{unique}</dd>
-          </div>
-          <div>
-            <dt>Answers given</dt>
-            <dd>{tally.answers}</dd>
-          </div>
-          <div>
-            <dt>Next review</dt>
-            <dd className="session-next">{nextDue ? `${plural(nextCount, 'card')} ${formatRelativeDay(nextDue)}` : 'Nothing scheduled'}</dd>
-          </div>
-        </dl>
+        {summary}
       </SessionDone>
     );
   }
@@ -425,6 +518,28 @@ export function Study() {
   if (!current) return null;
 
   const remaining = liveQueue.length - position;
+  // The plan's pill: new, coming back this session, and old ones to refresh.
+  const waiting = [...new Set(liveQueue.slice(position))].map((key) => itemsByKey.get(key)).filter((i): i is Item => !!i);
+  const tryAgain = waiting.filter((i) => tally.firstTry.has(i.key)).length;
+  const fresh = waiting.filter((i) => !tally.firstTry.has(i.key) && i.srs.reps === 0).length;
+  const refresh = waiting.length - tryAgain - fresh;
+  const plannedLeft = (
+    <>
+      <span className="pill-new">{fmt(fresh)} new</span> · <span className="pill-again">{fmt(tryAgain)} to try again</span> ·{' '}
+      <strong>{fmt(refresh)} to refresh</strong>
+    </>
+  );
+  const cardPlan = planFor(data, current.card.deckId);
+  const hints =
+    practice
+      ? ['Next card', 'Seen again soon', 'Seen again soon']
+      : isPaced(cardPlan)
+        ? [`Earns the point. Back ${describeInterval(nextIntervalUnder(cardPlan, current.srs, today))}`, 'Back in a few minutes', 'Back in a moment']
+        : [
+            `Earns the point. Next review ${describeInterval(nextIntervalDays(current.srs))}`,
+            'Comes back in 5 minutes',
+            isTypein ? 'Comes back right after this' : 'Comes back after a few cards',
+          ];
   const cardDeck = deck ?? data.decks.find((d) => d.id === current.card.deckId);
   const { question, answer: answerText, extra } = faces(current.card, current.variant);
   const occlusion = typeOf(current.card) === 'occlusion' ? current.card.occlusion : undefined;
@@ -452,19 +567,19 @@ export function Study() {
         <span className="answer-label">
           Understood well <kbd>1</kbd>
         </span>
-        <span className="answer-hint">Earns the point. Next review {describeInterval(nextIntervalDays(current.srs))}</span>
+        <span className="answer-hint">{hints[0]}</span>
       </button>
       <button type="button" className="answer-btn" onClick={() => answer(2)}>
         <span className="answer-label">
           Almost <kbd>2</kbd>
         </span>
-        <span className="answer-hint">Comes back in 5 minutes</span>
+        <span className="answer-hint">{hints[1]}</span>
       </button>
       <button type="button" className={`answer-btn${suggest === 3 ? ' is-good' : ''}`} onClick={() => answer(3)}>
         <span className="answer-label">
           Didn't understand <kbd>3</kbd>
         </span>
-        <span className="answer-hint">{isTypein ? 'Comes back right after this' : 'Comes back after a few cards'}</span>
+        <span className="answer-hint">{hints[2]}</span>
       </button>
     </div>
   );
@@ -477,6 +592,13 @@ export function Study() {
         title={deck?.name ?? 'All decks'}
         progress={{ value: position, max: liveQueue.length, label: 'Session progress' }}
         left={
+          practice ? (
+            <>
+              <strong className="pill-mode">Practice</strong> {plural(remaining, 'card')} · won’t change your plan
+            </>
+          ) : planned ? (
+            plannedLeft
+          ) : (
           <>
             {plural(remaining, 'card')} left
             {tally.firstTry.size > 0 && (
@@ -486,6 +608,7 @@ export function Study() {
               </span>
             )}
           </>
+          )
         }
         earned={cheers.earned}
         gain={cheers.gain}
@@ -509,7 +632,7 @@ export function Study() {
               ? `Answer: ${spoken(answerText)}${extra ? `. ${plainText(extra)}` : ''}${typedSpoken ? `. ${typedSpoken}.` : ''}`
               : `Card ${position + 1} of ${liveQueue.length}. ${spoken(question)}`}
           </p>
-          <div className={`index-card${flipped ? ' is-flipped' : ''}${occlusion ? ' has-image' : ''}`}>
+          <div key={position} className={`index-card${flipped ? ' is-flipped' : ''}${occlusion ? ' has-image' : ''}${position > 0 ? ' is-next' : ''}`}>
             <div className="index-card-inner">
               <section className="index-face index-front" aria-hidden={flipped}>
                 <header className="index-meta">

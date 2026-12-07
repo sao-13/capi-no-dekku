@@ -92,8 +92,71 @@
   color: var(--muted);
 }
 
-.deck-table-short {
-  display: none;
+.deck-table-today {
+  white-space: nowrap;
+}
+
+/* Next 7 days: a label, then one note-bar blue bar per day, as tall as that day's load, with its weekday letter. */
+.deck-table .count-new {
+  font-weight: 600;
+}
+
+.forecast {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+.forecast-title {
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.forecast-bars {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forecast-day {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-half);
+  font-size: var(--fs-xs);
+}
+
+.forecast-track {
+  display: flex;
+  align-items: flex-end;
+  width: 24px;
+  height: 36px;
+}
+
+.forecast-bar {
+  width: 100%;
+  min-height: 4px;
+  border: 2px solid var(--ink);
+  background: var(--note-bar);
+  transition: height var(--dur) var(--ease);
+}
+
+.forecast-bar.is-zero {
+  background: transparent;
+}
+
+.forecast-letter {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forecast-bar {
+    transition: none;
+  }
 }
 
 .deck-table-review {
@@ -128,15 +191,28 @@
     padding-left: var(--s1);
   }
 
-  .deck-table-full {
+  /* "20 new" over "12 to refresh" */
+  .deck-table-today {
+    white-space: normal;
+  }
+
+  .deck-table-part {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .deck-table-sep {
     display: none;
   }
 
-  .deck-table-short {
-    display: inline;
-  }
-
   .deck-table-review .btn svg {
+    display: none;
+  }
+}
+
+/* The smallest phones: the time estimate gives way so "0 to refresh" stays on one line (the deck page still shows it). */
+@container (max-width: 339px) {
+  .deck-table-time {
     display: none;
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Card, Deck } from '../types';
+import type { Card, Deck, Srs } from '../types';
 import { mergeRecord } from './merge';
 
 const deck = (updatedAt: number, name = 'D', deletedAt: number | null = null): Deck => ({
@@ -10,7 +10,7 @@ const deck = (updatedAt: number, name = 'D', deletedAt: number | null = null): D
   updatedAt,
   deletedAt,
 });
-const srs = (box: number) => ({ box, due: '2026-01-01', reps: box, lapses: 0, lastReviewed: box });
+const srs = (box: number): Srs => ({ box, due: '2026-01-01', reps: box, lapses: 0, lastReviewed: box });
 const card = (updatedAt: number, progressUpdatedAt: number, front: string, box: number): Card => ({
   id: 'c1',
   deckId: 'd1',

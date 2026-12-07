@@ -35,6 +35,18 @@
   transform: rotateY(180deg);
 }
 
+/* After a rating the next card slides in from the right (the key guard in Study.tsx matches its length). */
+.index-card.is-next {
+  animation: card-arrive 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes card-arrive {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
 .index-face {
   grid-area: 1 / 1;
   display: grid;
@@ -97,6 +109,10 @@
 
 /* With reduced motion the card swaps faces without turning. */
 @media (prefers-reduced-motion: reduce) {
+  .index-card.is-next {
+    animation: none;
+  }
+
   .index-card-inner {
     transform: none !important;
     transform-style: flat;
@@ -210,6 +226,19 @@
   font-size: var(--fs-xl);
   line-height: 1.1;
   font-variant-numeric: lining-nums;
+}
+
+.session-facts-plan {
+  justify-content: space-around;
+}
+
+.session-facts-plan dd {
+  font-size: var(--fs-lg);
+}
+
+.session-facts-plan div + div dd {
+  font-size: var(--fs-md);
+  line-height: 1.55;
 }
 
 .session-facts .session-next {
@@ -497,4 +526,23 @@
 :root[data-fluff='off'] .capi-tip-pet,
 :root[data-fluff='off'] .capi-tip-text::before {
   display: none;
+}
+
+/* The plan's pill: new in the new-count blue, try again in the accent, refresh in bold. */
+.pill-new {
+  color: var(--count-new);
+  font-weight: 600;
+}
+
+.pill-again {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.pill-mode {
+  margin-right: var(--s1);
+}
+
+.session-left strong {
+  color: var(--text);
 }

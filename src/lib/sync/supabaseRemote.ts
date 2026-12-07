@@ -4,7 +4,7 @@ import { RemoteError, type Cursor, type DailyStatRow, type PushBatch, type PushC
 
 /** Named columns: column grants make `select *` fail. */
 export const PULL_COLUMNS: Record<SyncTable, string> = {
-  decks: 'id, parent_id, name, description, created_at, updated_at, deleted_at, server_updated_at',
+  decks: 'id, parent_id, name, description, plan, created_at, updated_at, deleted_at, server_updated_at',
   cards: 'id, deck_id, type, front, back, occlusion, wrong, created_at, updated_at, deleted_at, server_updated_at',
   card_progress: 'card_id, srs, variant_srs, updated_at, deleted_at, server_updated_at',
 };

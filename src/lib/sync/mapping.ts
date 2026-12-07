@@ -1,5 +1,6 @@
 import type { HeldReason } from '../repo/db';
 import { stubCard, stubDeck } from '../repo/stamp';
+import { readPlan } from '../plan';
 import { newSrs } from '../srs';
 import type { Card, CardType, DayKey, Deck } from '../types';
 import type { Cursor, RemoteCard, RemoteDeck, RemoteProgress } from './types';
@@ -40,6 +41,7 @@ export function deckToRemote(deck: Deck): RemoteDeck {
     parent_id: deck.parentId ?? null,
     name: deck.name,
     description: deck.description ?? '',
+    plan: deck.plan ?? null,
     created_at: msToIso(deck.createdAt),
     updated_at: msToIso(deck.updatedAt),
     deleted_at: optionalIso(deck.deletedAt),
@@ -77,11 +79,14 @@ export function progressToRemote(card: Card): RemoteProgress {
 export function deckFromRemote(row: RemoteDeck, stored: Deck | undefined): Deck | null {
   const deletedAt = optionalMs(row.deleted_at);
   if (deletedAt !== null && !stored) return null;
+  // A row without a plan (an older client, or a server before plans) keeps the plan stored here.
+  const plan = readPlan(row.plan) ?? stored?.plan;
   const deck: Deck = {
     id: row.id,
     name: row.name,
     description: row.description ?? '',
     ...(row.parent_id && { parentId: row.parent_id }),
+    ...(plan && { plan }),
     createdAt: isoToMs(row.created_at),
     updatedAt: isoToMs(row.updated_at),
     deletedAt,
@@ -129,6 +134,7 @@ export function cardFromProgress(row: RemoteProgress, stored: Card | undefined):
 export const LIMITS = {
   deckName: 200,
   deckDescription: 2000,
+  planJson: 4000,
   cardText: 20000,
   occlusionJson: 32000,
   wrongCount: 3,
@@ -146,7 +152,9 @@ const isObject = (v: unknown) => typeof v === 'object' && v !== null && !Array.i
 // String length counts UTF-16 units, an upper bound for what Postgres counts, so this is conservative.
 export function checkDeck(row: RemoteDeck): Problem {
   if (typeof row.name !== 'string' || row.name.length === 0 || row.parent_id === row.id) return 'invalid';
+  if (row.plan != null && !isObject(row.plan)) return 'invalid';
   if (row.name.length > LIMITS.deckName || row.description.length > LIMITS.deckDescription) return 'too_large';
+  if (row.plan != null && JSON.stringify(row.plan).length > LIMITS.planJson) return 'too_large';
   return null;
 }
 

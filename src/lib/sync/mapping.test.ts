@@ -39,6 +39,7 @@ describe('mapping', () => {
       parent_id: null,
       name: 'Bio',
       description: 'cells',
+      plan: null,
       created_at: new Date(deck.createdAt).toISOString(),
       updated_at: new Date(deck.updatedAt).toISOString(),
       deleted_at: null,
@@ -46,6 +47,22 @@ describe('mapping', () => {
     expect(deckFromRemote(row, undefined)).toEqual(deck);
     const sub = { ...deck, id: 'd2', parentId: 'd1' };
     expect(deckFromRemote(deckToRemote(sub), undefined)).toEqual(sub);
+  });
+
+  it('round-trips a study plan, and a pull of a row without a plan keeps the local plan', () => {
+    const planned: Deck = { ...deck, plan: { style: 'exam', newPerDay: 20, examDate: '2027-03-20', sureness: 'super', tune: 1.15 } };
+    const row = deckToRemote(planned);
+    expect(row.plan).toEqual(planned.plan);
+    expect(deckFromRemote(row, undefined)).toEqual(planned);
+    // Older clients and servers send no plan, or null: the stored one stays.
+    const { plan: _p, ...noPlan } = row;
+    expect(deckFromRemote(noPlan, planned)?.plan).toEqual(planned.plan);
+    expect(deckFromRemote({ ...row, plan: null }, planned)?.plan).toEqual(planned.plan);
+    // A newer plan from the server replaces it.
+    expect(deckFromRemote({ ...row, plan: { style: 'steady', newPerDay: 10 } }, planned)?.plan).toEqual({ style: 'steady', newPerDay: 10 });
+    // Junk is dropped rather than stored.
+    expect(deckFromRemote({ ...row, plan: { style: 'nope' } as never }, undefined)?.plan).toBeUndefined();
+    expect(checkDeck({ ...row, plan: [] as never })).toBe('invalid');
   });
 
   it('reads the timestamps PostgREST returns (microseconds, +00:00) and truncates to ms', () => {

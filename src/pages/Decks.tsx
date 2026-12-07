@@ -1,12 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, Download, Layers, PenLine, Plus, Search, Upload } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { deckCounts } from '../components/DeckTable';
 import { DeckTiles } from '../components/DeckTiles';
-import { DeckFormDialog } from '../components/DeckFormDialog';
-import { ImportDialog } from '../components/ImportDialog';
-import { createDeck, useData } from '../lib/store';
+import { DeckFlow } from '../components/DeckFlow';
+import { useData } from '../lib/store';
 import { addSampleDeck } from '../lib/sample';
 import { plural, todayKey } from '../lib/dates';
 import { exportDecks } from '../lib/importExport';
@@ -17,7 +16,17 @@ export function Decks() {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState(false);
+  /** The button the deck window pops out of. */
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
   const creating = params.get('new') === '1';
+  const startNew = (e: MouseEvent<HTMLElement>) => {
+    setOpener(e.currentTarget);
+    setParams({ new: '1' });
+  };
+  const startImport = (e: MouseEvent<HTMLElement>) => {
+    setOpener(e.currentTarget);
+    setImporting(true);
+  };
   const today = todayKey();
   const counts = useMemo(() => deckCounts(data, today), [data, today]);
   const topLevel = counts.filter((r) => r.parentName === null);
@@ -38,7 +47,7 @@ export function Decks() {
                 <PenLine size={16} aria-hidden="true" />
                 Card studio
               </Link>
-              <button type="button" className="btn" onClick={() => setImporting(true)}>
+              <button type="button" className="btn" onClick={startImport}>
                 <Upload size={16} aria-hidden="true" />
                 Import
               </button>
@@ -46,7 +55,7 @@ export function Decks() {
                 <Download size={16} aria-hidden="true" />
                 Export all
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => setParams({ new: '1' })}>
+              <button type="button" className="btn btn-primary" onClick={startNew}>
                 <Plus size={16} aria-hidden="true" />
                 New deck
               </button>
@@ -61,7 +70,7 @@ export function Decks() {
           title="No decks yet"
           actions={
             <>
-              <button type="button" className="btn btn-primary" onClick={() => setParams({ new: '1' })}>
+              <button type="button" className="btn btn-primary" onClick={startNew}>
                 <Plus size={16} aria-hidden="true" />
                 New deck
               </button>
@@ -73,7 +82,7 @@ export function Decks() {
                 <BookOpen size={16} aria-hidden="true" />
                 Try the tutorial deck
               </button>
-              <button type="button" className="btn" onClick={() => setImporting(true)}>
+              <button type="button" className="btn" onClick={startImport}>
                 <Upload size={16} aria-hidden="true" />
                 Import
               </button>
@@ -108,16 +117,8 @@ export function Decks() {
         </section>
       )}
 
-      <ImportDialog open={importing} onClose={() => setImporting(false)} />
-      <DeckFormDialog
-        open={creating}
-        mode="create"
-        onClose={closeDialog}
-        onSubmit={(values) => {
-          const deck = createDeck(values);
-          navigate(`/decks/${deck.id}`, { replace: true });
-        }}
-      />
+      <DeckFlow kind="import" open={importing} opener={opener} onClose={() => setImporting(false)} />
+      <DeckFlow kind="new" open={creating} opener={opener} onClose={closeDialog} />
     </div>
   );
 }

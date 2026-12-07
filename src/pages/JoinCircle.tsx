@@ -23,9 +23,9 @@ export function JoinCircle() {
     body = <p>Accounts aren’t switched on in this version, so circles can’t be joined here.</p>;
   } else if (gate.mode === 'guest') {
     body = (
-      <div className="fc-card is-paper join-signin">
+      <div className="join-signin">
         <SignInForm heading="Sign in to join" returnTo={`/join/${token}`} />
-        <p className="muted">The link in the email brings you back here.</p>
+        <p>The link in the email brings you back here.</p>
       </div>
     );
   } else if (gate.mode === 'offline') {

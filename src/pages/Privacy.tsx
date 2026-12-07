@@ -44,18 +44,26 @@ export function Privacy() {
           record, but the app never shows your Google name or picture to anyone. We don’t ask Google for anything else, such as your
           contacts, files or calendar. We don’t sell Google user data, share it with anyone else, or use it for ads.
         </p>
+        <p>
+          The sign-in card shows Google’s own sign-in button, which loads from Google. It loads only while that card is on screen,
+          and only for people who aren’t signed in, so Google learns of that visit under{' '}
+          <a href="https://policies.google.com/privacy">Google’s own privacy policy</a>. Google’s button also sets a small cookie
+          called g_state on this site, which Google uses for the state of its sign-in prompt.
+        </p>
 
         <h2>What other people see</h2>
         <p>
           Friends and people in your circles see your display name, your username and only the stats you allow (streak, level,
           accuracy and cards this week). You can turn each one off under Friends. Nobody else ever sees your email address. A share link
-          shows that one deck to anyone signed in who has the link, until you stop sharing it.
+          shows that one deck to anyone signed in who has the link, until you stop sharing it. The deck’s name is written into the
+          link itself, so anyone who has the link, and the chat app it’s pasted into, can see the name.
         </p>
 
         <h2>Visits</h2>
         <p>
           The site is hosted by Vercel, which counts page visits with Vercel Web Analytics. It uses no cookies and gets only the page’s
-          address, with deck ids and link codes taken out. There are no ads and no other trackers.
+          address, with deck ids and link codes taken out. There are no ads, and nothing else tracks visits apart from Google’s
+          sign-in button on the sign-in card, described above.
         </p>
 
         <h2>Deleting your data</h2>

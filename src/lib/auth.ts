@@ -225,6 +225,17 @@ export async function signInWithGoogle(returnTo?: string): Promise<SignInResult>
   }
 }
 
+/** Google's own button handed over an ID token; signs in right here, so nothing navigates. */
+export async function signInWithGoogleIdToken(token: string, nonce: string): Promise<SignInResult> {
+  if (!client) return { ok: false, reason: 'other' };
+  if (isOffline()) return { ok: false, reason: 'offline' };
+  try {
+    return await client.signInWithGoogleIdToken(token, nonce);
+  } catch {
+    return { ok: false, reason: 'other' };
+  }
+}
+
 /** Signs out of this browser only. Local decks, the outbox and the account link stay. */
 export async function signOut(): Promise<void> {
   try {

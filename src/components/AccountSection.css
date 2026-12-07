@@ -1,8 +1,4 @@
-/* Account card (top of Customizations). The card frame is .cz-card in Customize.css. */
-
-.account {
-  align-content: start;
-}
+/* "Your account" (bottom of My Friends; the card frame is .fc-card in Friends.css) and the sign-in member card. */
 
 .account-id {
   display: flex;
@@ -48,10 +44,6 @@
   max-width: 560px;
 }
 
-.account-form h3 {
-  font-size: var(--fs-base);
-}
-
 .account-inline {
   display: flex;
   flex-wrap: wrap;
@@ -67,4 +59,227 @@
 .account-held {
   margin: 2px 0 0;
   padding-left: var(--s2);
+}
+
+/* Sign-in member card: a solid paper window with a note-bar title bar. */
+
+.member-card {
+  /* Page colours, even inside a coloured Friends card (JoinCircle's navy one). */
+  --muted: var(--paper-muted);
+  --danger: var(--paper-danger);
+  --focus-ink: var(--ink);
+  width: 100%;
+  max-width: 480px;
+  min-width: 0;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  box-shadow: 4px 4px 0 var(--ink);
+  color: var(--text);
+  text-align: left;
+}
+
+.member-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: 56px;
+  padding: var(--s1) var(--s2);
+  border-bottom: 2px dashed color-mix(in srgb, var(--note-bar-ink) 55%, var(--note-bar));
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+}
+
+.member-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.member-capi {
+  flex: none;
+}
+
+.member-tag {
+  flex: none;
+  padding: 2px var(--s1);
+  border: 1.5px solid var(--note-bar-ink);
+  border-radius: var(--r-control);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.member-body {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+}
+
+.member-intro {
+  display: grid;
+  gap: var(--s1);
+}
+
+.member-intro h2 {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-tight);
+}
+
+.member-center {
+  justify-self: center;
+  text-align: center;
+}
+
+/* "or use your email" between two thin lines. */
+.member-or {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.member-or::before,
+.member-or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+
+.member-email {
+  gap: var(--s1);
+}
+
+/* The primary action in the title bar's blue; --note-bar-ink clears 5.1:1 on it (--note-bar-hover keeps it above 6.4:1). */
+.member-send {
+  --btn-bg: var(--note-bar);
+  --btn-fg: var(--note-bar-ink);
+  width: 100%;
+}
+
+.member-send:hover:not(:disabled) {
+  --btn-bg: var(--note-bar-hover);
+}
+
+.member-foot {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.member-promises {
+  display: grid;
+  gap: var(--s1);
+  padding: 0;
+  list-style: none;
+}
+
+.member-promises li {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+/* --accent-ink on --surface: 5.4 / 5.4 / 6.1. */
+.member-promises svg {
+  flex: none;
+  color: var(--accent-ink);
+}
+
+/* Google's button, or our look-alike of its white outline style, centred and at most 400px. */
+.gbtn-wrap {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 400px;
+  min-height: 44px;
+  justify-self: center;
+}
+
+.gbtn-gis {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+/* Google's own colours, allowed only on this Google button (brand rules), so not tokens. */
+.gbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1f1f1f;
+  font-family: Roboto, var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.gbtn:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+
+.gbtn:disabled {
+  color: #5f6368;
+  cursor: progress;
+}
+
+.gbtn-logo {
+  flex: none;
+}
+
+.gbtn-logo .g-red {
+  fill: #ea4335;
+}
+
+.gbtn-logo .g-blue {
+  fill: #4285f4;
+}
+
+.gbtn-logo .g-yellow {
+  fill: #fbbc05;
+}
+
+.gbtn-logo .g-green {
+  fill: #34a853;
+}
+
+@media (max-width: 440px) {
+  .member-bar {
+    padding-inline: 12px;
+  }
+
+  .member-brand {
+    gap: var(--s1);
+    font-size: var(--fs-base);
+    white-space: nowrap;
+  }
+
+  .member-body {
+    padding: var(--s2);
+  }
+
+  .member-foot {
+    padding: var(--s2);
+  }
 }

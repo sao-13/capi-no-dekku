@@ -281,7 +281,7 @@ export function Welcome() {
         </section>
 
         <p className="lp-caption lp-foot">
-          <Link to="/privacy">Privacy</Link>
+          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link>
         </p>
       </main>
       <BigCapi />

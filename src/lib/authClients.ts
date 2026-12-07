@@ -18,6 +18,8 @@ export interface AuthClient {
   sendMagicLink(email: string, opts: { redirectTo: string; displayName?: string }): Promise<LinkResult>;
   /** Leaves the page for Google's sign-in, which comes back to `redirectTo`; resolves only when that couldn't start. */
   signInWithGoogle(opts: { redirectTo: string }): Promise<LinkResult>;
+  /** Signs in on this page with the ID token from Google's own button; `nonce` is the raw nonce whose SHA-256 Google got. */
+  signInWithGoogleIdToken(token: string, nonce: string): Promise<LinkResult>;
   /** This browser only. */
   signOut(): Promise<void>;
   /** The account's own profiles row. */
@@ -80,6 +82,15 @@ export class SupabaseAuthClient implements AuthClient {
   async signInWithGoogle(opts: { redirectTo: string }): Promise<LinkResult> {
     try {
       const { error } = await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: opts.redirectTo } });
+      return error ? { ok: false, reason: linkFailure(error) } : { ok: true };
+    } catch {
+      return { ok: false, reason: isOffline() ? 'offline' : 'other' };
+    }
+  }
+
+  async signInWithGoogleIdToken(token: string, nonce: string): Promise<LinkResult> {
+    try {
+      const { error } = await this.client.auth.signInWithIdToken({ provider: 'google', token, nonce });
       return error ? { ok: false, reason: linkFailure(error) } : { ok: true };
     } catch {
       return { ok: false, reason: isOffline() ? 'offline' : 'other' };
@@ -188,6 +199,10 @@ export class FakeAuthClient implements AuthClient {
   /** Like Google sign-up, no name goes along. */
   async signInWithGoogle(): Promise<LinkResult> {
     return this.sendMagicLink(FAKE_GOOGLE_EMAIL, { redirectTo: '' });
+  }
+
+  async signInWithGoogleIdToken(): Promise<LinkResult> {
+    return this.signInWithGoogle();
   }
 
   async signOut(): Promise<void> {

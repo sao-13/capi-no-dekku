@@ -130,6 +130,54 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Guests: the hero and Start here stacked on the left, the sign-in card filling the right. */
+.friends-guest-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 1fr);
+  grid-template-areas:
+    'hero signin'
+    'start signin';
+  gap: var(--s3);
+}
+
+.friends-guest-top > .friends-hero {
+  grid-area: hero;
+}
+
+.friends-guest-top > .friends-start {
+  grid-area: start;
+  grid-template-rows: auto auto 1fr;
+}
+
+.friends-guest-top .friends-steps {
+  align-content: space-evenly;
+}
+
+.friends-signin {
+  grid-area: signin;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* Framed like the other Friends cards so the boxes tile; the footer stays at the bottom. */
+.friends-signin .member-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  max-width: none;
+  border: 1.5px solid var(--fc-line);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.friends-signin .member-body {
+  flex: 1;
+  align-content: start;
+}
+
 /* Hero */
 
 .friends-hero {
@@ -529,11 +577,24 @@
   }
 }
 
+/* Too narrow for the sign-in card beside the others: one column, sign-in under the title. */
+@media (max-width: 1200px) {
+  .friends-guest-top {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'hero'
+      'signin'
+      'start';
+  }
+}
+
 @media (max-width: 860px) {
   .friends-pair,
   .friends-top {
     grid-template-columns: minmax(0, 1fr);
   }
+
 
   .fc-card {
     padding: var(--s2);

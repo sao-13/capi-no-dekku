@@ -14,14 +14,22 @@ afterEach(() => {
 
 describe('backendConfig', () => {
   it('is fake unless VITE_BACKEND is supabase, and supabase settings need both values', () => {
-    expect(backendConfig({})).toEqual({ backend: 'fake', supabase: null });
-    expect(backendConfig({ VITE_BACKEND: 'other', VITE_SUPABASE_URL: 'u', VITE_SUPABASE_ANON_KEY: 'k' })).toEqual({ backend: 'fake', supabase: null });
+    expect(backendConfig({})).toEqual({ backend: 'fake', supabase: null, googleClientId: null });
+    expect(backendConfig({ VITE_BACKEND: 'other', VITE_SUPABASE_URL: 'u', VITE_SUPABASE_ANON_KEY: 'k' })).toEqual({ backend: 'fake', supabase: null, googleClientId: null });
     expect(backendConfig({ VITE_BACKEND: 'supabase', VITE_SUPABASE_URL: 'u' }).supabase).toBeNull();
     expect(backendConfig({ VITE_BACKEND: 'supabase', VITE_SUPABASE_URL: 'u', VITE_SUPABASE_ANON_KEY: '  ' }).supabase).toBeNull();
     expect(backendConfig({ VITE_BACKEND: 'supabase', VITE_SUPABASE_URL: 'u', VITE_SUPABASE_ANON_KEY: 'k' })).toEqual({
       backend: 'supabase',
       supabase: { url: 'u', anonKey: 'k' },
+      googleClientId: null,
     });
+  });
+
+  it('reads the Google client id only for supabase, trimmed, with empty meaning none', () => {
+    const supabase = { VITE_BACKEND: 'supabase', VITE_SUPABASE_URL: 'u', VITE_SUPABASE_ANON_KEY: 'k' };
+    expect(backendConfig({ ...supabase, VITE_GOOGLE_CLIENT_ID: ' id.apps.googleusercontent.com ' }).googleClientId).toBe('id.apps.googleusercontent.com');
+    expect(backendConfig({ ...supabase, VITE_GOOGLE_CLIENT_ID: '   ' }).googleClientId).toBeNull();
+    expect(backendConfig({ VITE_GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com' }).googleClientId).toBeNull();
   });
 });
 

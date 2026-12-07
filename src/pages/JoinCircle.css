@@ -19,6 +19,8 @@
 }
 
 .join-signin {
+  display: grid;
+  gap: var(--s2);
   margin-top: var(--s1);
 }
 

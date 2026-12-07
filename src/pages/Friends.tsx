@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, CircleAlert, Copy, Link2, Plus, RefreshCw, Search, UserPlus, Users, WifiOff } from 'lucide-react';
+import { AccountSection, SignInForm } from '../components/AccountSection';
 import { ACCESSORY_LABEL, Capybara } from '../components/Capybara';
 import { CirclePanel, CircleStyleFields, Mascot, circleColor } from '../components/CircleCard';
 import { ConfirmDialog } from '../components/Dialog';
 import { FriendRow } from '../components/FriendRow';
 import { ReportDialog, type ReportTarget } from '../components/ReportDialog';
-import { SignInGate } from '../components/SignInGate';
 import { dayKey, formatShortDate, plural } from '../lib/dates';
 import { checkName } from '../lib/nameFilter';
 import {
@@ -81,7 +81,7 @@ export function Friends() {
     return (
       <div className="page friends">
         <header className="page-head">
-          <h1>Friends</h1>
+          <h1>My Friends</h1>
         </header>
         <p className="friends-why">
           Everything in Capi’s Deck lives in this browser, so there’s no way to see anyone else’s streak or share a deck yet.
@@ -101,7 +101,7 @@ export function Friends() {
 function Hero({ accessory }: { accessory: Accessory }) {
   return (
     <header className="fc-card is-paper friends-hero">
-      <h1>Friends</h1>
+      <h1>My Friends</h1>
       <p className="friends-lede">{LEDE}</p>
       <span className="friends-hero-capy" aria-hidden="true">
         <Capybara accessory={accessory} size={144} />
@@ -151,12 +151,14 @@ function GuestFriends() {
   const [live, setLive] = useState('');
   return (
     <div className="page friends">
-      <div className="friends-pair friends-top">
+      <div className="friends-guest-top">
         <Hero accessory="none" />
+        <div className="friends-signin">
+          <SignInForm returnTo="/friends" />
+          {kept && <p className="muted">We’ll keep your link. Open My Friends again after signing in.</p>}
+        </div>
         <StartHere done={[false, false, false]} />
       </div>
-      <SignInGate feature="Friends">{null}</SignInGate>
-      {kept && <p className="muted">We’ll keep your link. Open Friends again after signing in.</p>}
       <Circles circles={[]} loaded failed={false} offline={false} guest joinToken={null} clearJoin={() => {}} announce={setLive} />
       <p className="visually-hidden" aria-live="polite">
         {live}
@@ -283,7 +285,7 @@ function SocialFriends({ offline }: { offline: boolean }) {
           <div className="friends-notice-body">
             {social.error === 'auth' ? (
               <p className="notice-title">
-                Sign in again to use this. <Link to="/customize#account">Go to your account</Link>
+                Sign in again to use this. <a href="#account">Go to your account</a>
               </p>
             ) : (
               <>
@@ -335,6 +337,8 @@ function SocialFriends({ offline }: { offline: boolean }) {
       <Shares shares={social.shares} loaded={social.sharesLoaded} offline={offline} announce={announce} setConfirm={setConfirm} />
 
       <Privacy profile={social.profile} offline={offline} loading={firstLoad} />
+
+      <AccountSection />
 
       <p className="visually-hidden" aria-live="polite">
         {live}
@@ -1131,7 +1135,7 @@ function Shares({
               <p className="muted">Shared {formatShortDate(dayKey(new Date(share.createdAt)))}</p>
             </div>
             <div className="btn-row friend-row-actions">
-              <button type="button" className="btn btn-sm" onClick={() => void copyText(shareLink(share.token))} aria-label={`Copy link to ${share.title}`}>
+              <button type="button" className="btn btn-sm" onClick={() => void copyText(shareLink(share.token, share.title))} aria-label={`Copy link to ${share.title}`}>
                 <Link2 size={16} aria-hidden="true" />
                 Copy link
               </button>

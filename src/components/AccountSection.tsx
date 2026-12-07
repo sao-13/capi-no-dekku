@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { CircleAlert } from 'lucide-react';
-import { saveDisplayName, sendSignInLink, signInWithGoogle, signOut, statusText, useAccount, type SignInResult } from '../lib/auth';
+import { CircleAlert, Lock, ShieldCheck } from 'lucide-react';
+import { saveDisplayName, sendSignInLink, signInWithGoogle, signInWithGoogleIdToken, signOut, statusText, useAccount, type SignInResult } from '../lib/auth';
+import { GOOGLE_CLIENT_ID } from '../lib/backend';
+import { loadGoogleIdentity, makeNonce, type GoogleId } from '../lib/googleSignIn';
 import { getHeldItems, syncNow, useSyncStatus, type HeldItem, type HeldReason } from '../lib/sync';
 import { DEFAULT_NAME, SERVER_DEFAULT_NAME, shownName, useProfile } from '../lib/profile';
 import { formatAgo, plural } from '../lib/dates';
+import { BODY, PALETTE } from './capiSprite';
+import { PixelSprite } from './Doodles';
 import { showToast } from '../lib/toast';
 import './AccountSection.css';
 
@@ -46,7 +50,7 @@ function useOnline() {
   return online;
 }
 
-function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
+function NameField({ onDone }: { onDone: () => void }) {
   const profile = useProfile();
   // The server's default is no name, so the box starts empty and shows DEFAULT_NAME as its placeholder.
   const saved = profile.displayName === SERVER_DEFAULT_NAME ? '' : profile.displayName;
@@ -72,7 +76,6 @@ function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
     }
   }
 
-  const describedBy = [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined;
   return (
     <form
       className="field account-form"
@@ -95,7 +98,7 @@ function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
           autoComplete="nickname"
           autoFocus
           aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
+          aria-describedby={error ? `${id}-error` : undefined}
           onChange={(e) => setValue(e.target.value)}
         />
         <button type="submit" className="btn" disabled={saving}>
@@ -105,11 +108,6 @@ function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
           Cancel
         </button>
       </div>
-      {hint && (
-        <p className="field-hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
       {error && (
         <p className="field-error" id={`${id}-error`} role="alert">
           {error}
@@ -119,15 +117,38 @@ function NameField({ hint, onDone }: { hint?: string; onDone: () => void }) {
   );
 }
 
-/** `returnTo`: the path sign-in comes back to (the site root when left out). */
-export function SignInForm({ heading = 'Sign in to back up and sync your decks', returnTo }: { heading?: string; returnTo?: string }) {
-  const [email, setEmail] = useState('');
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+const GOOGLE_ERRORS = {
+  offline: "You're offline. Connect to the internet to sign in.",
+  other: "Couldn't sign in with Google. Try again in a moment.",
+};
+
+const GIS_BUTTON = { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular', logo_alignment: 'center', locale: 'en' };
+
+function GoogleLogo() {
+  return (
+    <svg className="gbtn-logo" viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
+      <path className="g-red" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path className="g-blue" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path className="g-yellow" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path className="g-green" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+/**
+ * Google's own button (Google Identity Services) when it can load: sign-in happens on this page, so
+ * Google names this site. Otherwise our look-alike, which goes through Supabase's redirect.
+ */
+function GoogleButton({ returnTo }: { returnTo?: string }) {
+  const online = useOnline();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [opening, setOpening] = useState(false);
-  const [googleError, setGoogleError] = useState<string | null>(null);
-  const id = useId();
+  const [error, setError] = useState<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const errorId = useId();
+  const gis = GOOGLE_CLIENT_ID !== null && online && !failed;
 
   // Coming back from Google with the Back button restores this page as it was left.
   useEffect(() => {
@@ -136,16 +157,107 @@ export function SignInForm({ heading = 'Sign in to back up and sync your decks',
     return () => window.removeEventListener('pageshow', reset);
   }, []);
 
-  async function google() {
+  async function finishGoogle(token: string | undefined, nonce: string) {
+    setError(null);
+    const result: SignInResult = token ? await signInWithGoogleIdToken(token, nonce) : { ok: false, reason: 'other' };
+    if (!result.ok) setError(result.reason === 'offline' ? GOOGLE_ERRORS.offline : GOOGLE_ERRORS.other);
+    // A nonce is good for one answer only, so the next try starts over with a fresh one.
+    setAttempt((n) => n + 1);
+  }
+
+  useEffect(() => {
+    const clientId = GOOGLE_CLIENT_ID;
+    const wrap = wrapRef.current;
+    const host = hostRef.current;
+    if (!gis || !clientId || !wrap || !host) return;
+    let cancelled = false;
+    let google: GoogleId | null = null;
+    let width = 0;
+    let timer = 0;
+    const render = () => {
+      // Google's button takes 200 to 400px.
+      const next = Math.round(Math.min(400, Math.max(200, wrap.clientWidth)));
+      if (!google || next === width) return;
+      width = next;
+      host.replaceChildren();
+      google.renderButton(host, { ...GIS_BUTTON, width: next });
+    };
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(render, 150);
+    });
+    void (async () => {
+      try {
+        const id = await loadGoogleIdentity();
+        if (cancelled) return;
+        if (!id) {
+          setFailed(true);
+          return;
+        }
+        const { raw, hashed } = await makeNonce();
+        if (cancelled) return;
+        id.initialize({
+          client_id: clientId,
+          callback: (response) => void finishGoogle(response.credential, raw),
+          nonce: hashed,
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          use_fedcm_for_button: true,
+        });
+        google = id;
+        render();
+        observer.observe(wrap);
+      } catch {
+        // No crypto.subtle outside a secure origin, or Google's script misbehaved: use our own button.
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [gis, attempt]);
+
+  async function redirect() {
     setOpening(true);
-    setGoogleError(null);
+    setError(null);
     const result = await signInWithGoogle(returnTo);
     // Success leaves the page for Google, so the button stays busy.
     if (!result.ok) {
       setOpening(false);
-      setGoogleError(result.reason === 'offline' ? "You're offline. Connect to the internet to sign in." : "Couldn't open Google sign-in. Try again in a moment.");
+      setError(result.reason === 'offline' ? GOOGLE_ERRORS.offline : "Couldn't open Google sign-in. Try again in a moment.");
     }
   }
+
+  return (
+    <>
+      <div className="gbtn-wrap" ref={wrapRef}>
+        {gis ? (
+          <div className="gbtn-gis" ref={hostRef} />
+        ) : (
+          <button type="button" className="gbtn" onClick={() => void redirect()} disabled={opening} aria-describedby={error ? errorId : undefined}>
+            <GoogleLogo />
+            <span>{opening ? 'Opening Google...' : 'Continue with Google'}</span>
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="field-error member-center" id={errorId} role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The sign-in "member card". `returnTo`: the path the email link comes back to (the site root when left out). */
+export function SignInForm({ heading = 'Sign in to sync your decks', returnTo }: { heading?: string; returnTo?: string }) {
+  const [email, setEmail] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const id = useId();
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -160,57 +272,87 @@ export function SignInForm({ heading = 'Sign in to back up and sync your decks',
     }
   }
 
+  const describedBy = [`${id}-hint`, error ? `${id}-error` : ''].filter(Boolean).join(' ');
   return (
-    <form className="field account-form" onSubmit={send} noValidate aria-labelledby={`${id}-heading`}>
-      <h3 id={`${id}-heading`}>{heading}</h3>
-      <div className="btn-row">
-        <button type="button" className="btn btn-primary" onClick={() => void google()} disabled={opening}>
-          {opening ? 'Opening Google...' : 'Continue with Google'}
-        </button>
+    <section className="member-card" aria-labelledby={`${id}-heading`}>
+      <div className="member-bar">
+        <span className="member-brand">
+          <PixelSprite rows={BODY.walk1} palette={PALETTE} size={48} className="member-capi" />
+          Capi’s Deck
+        </span>
+        <span className="member-tag">Member card</span>
       </div>
-      {googleError && (
-        <p className="field-error" role="alert">
-          {googleError}
-        </p>
-      )}
-      <label className="field-label" htmlFor={`${id}-email`}>
-        Or get a sign-in link by email
-      </label>
-      <div className="account-inline">
-        <input
-          id={`${id}-email`}
-          className="input"
-          type="email"
-          autoComplete="email"
-          inputMode="email"
-          value={email}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <button type="submit" className="btn" disabled={sending}>
-          {sending ? 'Sending...' : 'Email me a sign-in link'}
-        </button>
-      </div>
-      {error && (
-        <p className="field-error" id={`${id}-error`} role="alert">
-          {error}
-        </p>
-      )}
-      <div role="status">
-        {sent && (
-          <div className="notice">
-            <div>
-              <p>Check your email for a link from Capi’s Deck. Open it in this browser.</p>
-              <p className="muted">On a phone, open the link in the same browser you're using now.</p>
-            </div>
+
+      <div className="member-body">
+        <div className="member-intro">
+          <h2 id={`${id}-heading`}>{heading}</h2>
+          <p className="muted">Your decks are already saved on this device. Sign in to use them on your other devices and to study with friends.</p>
+        </div>
+
+        <GoogleButton returnTo={returnTo} />
+
+        <p className="member-or">or use your email</p>
+
+        <form className="field member-email" onSubmit={send} noValidate>
+          <label className="field-label" htmlFor={`${id}-email`}>
+            Email address
+          </label>
+          <input
+            id={`${id}-email`}
+            className="input"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            placeholder="you@school.edu"
+            value={email}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <button type="submit" className="btn btn-lg member-send" disabled={sending}>
+            {sending ? 'Sending...' : 'Email me a sign-in link'}
+          </button>
+          {error && (
+            <p className="field-error" id={`${id}-error`} role="alert">
+              {error}
+            </p>
+          )}
+          <p className="field-hint" id={`${id}-hint`}>
+            We'll send a one-time link. No password to create or remember.
+          </p>
+          <div role="status">
+            {sent && (
+              <div className="notice">
+                <div>
+                  <p>Check your email for a link from Capi’s Deck. Open it in this browser.</p>
+                  <p className="muted">On a phone, open the link in the same browser you're using now.</p>
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </form>
+
+        <p className="member-center">
+          <Link to="/">Not now, keep studying as a guest</Link>
+        </p>
       </div>
-      <p className="muted">
-        <Link to="/privacy">How Capi’s Deck uses your data</Link>
-      </p>
-    </form>
+
+      <div className="member-foot">
+        <ul className="member-promises">
+          <li>
+            <Lock size={16} aria-hidden="true" />
+            Secure sign-in. We never see your Google password.
+          </li>
+          <li>
+            <ShieldCheck size={16} aria-hidden="true" />
+            No ads, no spam, and we never sell your data.
+          </li>
+        </ul>
+        <p>
+          <Link to="/privacy">How Capi’s Deck uses your data</Link> · <Link to="/terms">Terms</Link>
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -255,7 +397,7 @@ function SyncDetails() {
   );
 }
 
-/** Top of Customizations: who you are, sync state, and sign-in or sign-out. */
+/** The bottom of My Friends for signed-in people: who you are, sync state, and sign-out. */
 export function AccountSection() {
   const account = useAccount();
   const status = useSyncStatus();
@@ -263,9 +405,10 @@ export function AccountSection() {
   const online = useOnline();
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
+  if (account.status !== 'signed-in') return null;
   const name = shownName(profile);
   const initial = (Array.from(name)[0] ?? '').toUpperCase();
-  const blocked = account.status === 'signed-in' && status.state === 'blocked';
+  const blocked = status.state === 'blocked';
 
   function stopEditing() {
     setEditing(false);
@@ -273,20 +416,18 @@ export function AccountSection() {
   }
 
   return (
-    <section className="cz-card account" id="account" aria-labelledby="account-heading">
-      <h2 id="account-heading" className="visually-hidden">
-        Account
-      </h2>
+    <section className="fc-card is-paper account" id="account" aria-labelledby="account-heading">
+      <div className="fc-head">
+        <h2 id="account-heading">Your account</h2>
+      </div>
       <div className="account-id">
         <span className="account-avatar" aria-hidden="true">
           {initial}
         </span>
         <div className="account-who">
           <p className="account-name">{name}</p>
-          {account.status === 'signed-in' && <p className="account-line">{account.email}</p>}
-          {account.status === 'signed-in' && !blocked && <SyncDetails />}
-          {account.status === 'guest' && <p className="account-line">Guest · your decks stay in this browser</p>}
-          {account.status === 'unavailable' && <p className="account-line">Accounts aren't switched on in this version, so everything stays in this browser.</p>}
+          <p className="account-line">{account.email}</p>
+          {!blocked && <SyncDetails />}
         </div>
       </div>
 
@@ -298,7 +439,7 @@ export function AccountSection() {
       )}
 
       {editing ? (
-        <NameField hint={account.status === 'guest' ? 'Only shown to friends once you sign in.' : undefined} onDone={stopEditing} />
+        <NameField onDone={stopEditing} />
       ) : (
         <div className="btn-row">
           {!blocked && (
@@ -306,20 +447,16 @@ export function AccountSection() {
               Edit name
             </button>
           )}
-          {account.status === 'signed-in' && !blocked && (
+          {!blocked && (
             <button type="button" className="btn btn-sm" onClick={syncNow} disabled={status.state === 'syncing' || !online}>
               Sync now
             </button>
           )}
-          {account.status === 'signed-in' && (
-            <button type="button" className="btn btn-sm" onClick={() => void signOut()} title="Your decks stay in this browser">
-              Sign out
-            </button>
-          )}
+          <button type="button" className="btn btn-sm" onClick={() => void signOut()} title="Your decks stay in this browser">
+            Sign out
+          </button>
         </div>
       )}
-
-      {account.status === 'guest' && <SignInForm />}
     </section>
   );
 }

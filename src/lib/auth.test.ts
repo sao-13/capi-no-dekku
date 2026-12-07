@@ -250,6 +250,7 @@ describe('offline boot', () => {
       },
       sendMagicLink: async () => ({ ok: false, reason: 'offline' }),
       signInWithGoogle: async () => ({ ok: false, reason: 'offline' }),
+      signInWithGoogleIdToken: async () => ({ ok: false, reason: 'offline' }),
       signOut: async () => {},
       getDisplayName: async () => null,
       updateDisplayName: async () => ({ ok: false, reason: 'offline' }),
@@ -269,7 +270,7 @@ describe('offline boot', () => {
 });
 
 /** A stand-in for the supabase-js client: only what SupabaseAuthClient calls. */
-function stubSupabase(otpError: unknown = null) {
+function stubSupabase(otpError: unknown = null, idTokenError: unknown = null) {
   let listener: ((event: string, session: unknown) => void) | null = null;
   const auth = {
     getSession: vi.fn(async () => ({ data: { session: null }, error: null })),
@@ -279,6 +280,7 @@ function stubSupabase(otpError: unknown = null) {
     }),
     signInWithOtp: vi.fn(async (_args: unknown) => ({ data: {}, error: otpError })),
     signInWithOAuth: vi.fn(async (_args: unknown) => ({ data: {}, error: null })),
+    signInWithIdToken: vi.fn(async (_args: unknown) => ({ data: {}, error: idTokenError })),
     signOut: vi.fn(async (_args: unknown) => ({ error: null })),
   };
   return { client: { auth } as unknown as SupabaseClient, auth, fire: (event: string, session: unknown) => listener?.(event, session) };
@@ -398,6 +400,41 @@ describe('Google (SupabaseAuthClient)', () => {
     goOfflineBrowser();
     expect(await auth.signInWithGoogle()).toEqual({ ok: false, reason: 'offline' });
     expect(stub.auth.signInWithOAuth).not.toHaveBeenCalled();
+  });
+});
+
+describe("Google's own button (ID token)", () => {
+  it('hands the token and the raw nonce to Supabase', async () => {
+    const { auth, SupabaseAuthClient } = await freshAuth();
+    const stub = stubSupabase();
+    await auth.initAuth({ client: new SupabaseAuthClient(stub.client) });
+    expect(await auth.signInWithGoogleIdToken('id-token', 'raw-nonce')).toEqual({ ok: true });
+    expect(stub.auth.signInWithIdToken).toHaveBeenCalledWith({ provider: 'google', token: 'id-token', nonce: 'raw-nonce' });
+    expect(stub.auth.signInWithOAuth).not.toHaveBeenCalled();
+  });
+
+  it('maps errors and refuses offline without asking', async () => {
+    let { auth, SupabaseAuthClient } = await freshAuth();
+    await auth.initAuth({ client: new SupabaseAuthClient(stubSupabase(null, { name: 'AuthApiError', status: 400, code: 'bad_jwt' }).client) });
+    expect(await auth.signInWithGoogleIdToken('id-token', 'raw-nonce')).toEqual({ ok: false, reason: 'other' });
+
+    ({ auth, SupabaseAuthClient } = await freshAuth());
+    const stub = stubSupabase();
+    await auth.initAuth({ client: new SupabaseAuthClient(stub.client) });
+    goOfflineBrowser();
+    expect(await auth.signInWithGoogleIdToken('id-token', 'raw-nonce')).toEqual({ ok: false, reason: 'offline' });
+    expect(stub.auth.signInWithIdToken).not.toHaveBeenCalled();
+  });
+
+  it('fake mode signs in as the fake Google learner', async () => {
+    const server = new FakeServer();
+    const d = await authDevice(server);
+    await d.auth.initAuth({ client: d.client });
+    d.device.activate();
+    expect(await d.auth.signInWithGoogleIdToken('id-token', 'raw-nonce')).toEqual({ ok: true });
+    await d.device.settle();
+    const { FAKE_GOOGLE_EMAIL } = await import('./authClients');
+    expect(d.auth.getAccount()).toEqual({ status: 'signed-in', userId: d.fakeUserId(FAKE_GOOGLE_EMAIL), email: FAKE_GOOGLE_EMAIL });
   });
 });
 

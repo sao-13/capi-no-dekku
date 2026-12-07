@@ -32,7 +32,7 @@ export function SignInGate({ feature, children }: { feature: string; children: R
         <p className="notice-title">Sign in to use this</p>
         {gate.reason === 'guest' && (
           <p className="muted">
-            <Link to="/customize">Sign in on the Customizations page</Link>
+            <Link to="/friends">Sign in on My Friends</Link>
           </p>
         )}
         {gate.reason === 'offline' && <p className="muted">You're offline. This needs the internet.</p>}

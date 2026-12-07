@@ -121,6 +121,7 @@
   --success: #a3b67f;
   --success-wash: color-mix(in srgb, var(--success) 14%, var(--surface));
   --danger: #ec8f86;
+  --glow-red: #ff5446; /* Progress mastery bar and its glow; decoration only, no text on it */
   --danger-wash: color-mix(in srgb, var(--danger) 14%, var(--surface));
   --overlay: rgb(15 12 9 / 0.66);
   --highlight: #d9b44a;
@@ -133,6 +134,7 @@
   /* Sticky note title bar: a flat dusty blue, with ink that clears 4.5:1 on it. */
   --note-bar: #44596e;
   --note-bar-ink: #f2ebdd; /* 6.1:1 on --note-bar */
+  --note-bar-hover: #3a4c5e; /* --note-bar 15% darker; 7.4:1 with --note-bar-ink */
   --act-top: #7f99b3;
   /* Activity grid: one hue, validated as an ordinal ramp against --bg (light end >= 2:1). */
   --heat-0: #2e2923;
@@ -172,6 +174,7 @@
   --success: #415f26;
   --success-wash: color-mix(in srgb, var(--success) 10%, var(--surface));
   --danger: #9e342c;
+  --glow-red: #d9362a;
   --danger-wash: color-mix(in srgb, var(--danger) 9%, var(--surface));
   --overlay: rgb(43 38 32 / 0.4);
   --highlight: #e3b93c;
@@ -184,6 +187,7 @@
   --count-due: #3f5f25;
   --note-bar: #4d6580;
   --note-bar-ink: #f1ecdf; /* 5.1:1 on --note-bar */
+  --note-bar-hover: #41566d; /* 6.4:1 with --note-bar-ink */
   --act-top: var(--note-bar);
   --heat-0: #ddd4c0;
   --heat-1: #d8967a;
@@ -232,6 +236,7 @@
   --success: #a3b67f;
   --success-wash: color-mix(in srgb, var(--success) 10%, var(--surface));
   --danger: #e0877d;
+  --glow-red: #ff4a3d;
   --danger-wash: color-mix(in srgb, var(--danger) 10%, var(--surface));
   --overlay: rgb(0 0 0 / 0.72);
   --highlight: #b8963e;
@@ -243,6 +248,7 @@
   --count-due: #a5bb82;
   --note-bar: #2f3f4f;
   --note-bar-ink: #e6dccb; /* 7.95:1 on --note-bar */
+  --note-bar-hover: #283643; /* 9.1:1 with --note-bar-ink */
   --act-top: #6a849c;
   --heat-0: #1c1814;
   --heat-1: #4a3022;

@@ -44,6 +44,9 @@ export function deckNameFromLink(url: URL): string | null {
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+/** Circle invite links: `/join/<token>`. */
+export const isInviteLink = (url: URL) => /^\/join\/[^/]+\/?$/.test(url.pathname);
+
 // The public pages built as their own files (scripts/prerender.mjs, PUBLIC_PAGES in src/lib/seo.ts; a test checks they match).
 export const PRERENDERED = ['/welcome', '/privacy', '/terms'];
 
@@ -53,7 +56,13 @@ export function pageFile(url: URL) {
   return PRERENDERED.includes(path) ? `${path}/index.html` : '/index.html';
 }
 
-export function rewriteHtml(html: string, origin: string, image: (typeof SHARE_IMAGES)[number], deckName: string | null = null) {
+export function rewriteHtml(
+  html: string,
+  origin: string,
+  image: (typeof SHARE_IMAGES)[number],
+  deckName: string | null = null,
+  invite = false,
+) {
   // A function replacement, so a `$` in a deck name is never read as a pattern.
   const set = (source: string, property: string, value: string) =>
     source.replace(new RegExp(`(<meta\\s+property="${property}"\\s+content=")[^"]*(")`), (_, start: string, end: string) => start + value + end);
@@ -62,6 +71,10 @@ export function rewriteHtml(html: string, origin: string, image: (typeof SHARE_I
     const title = `Shared deck: ${escapeHtml(deckName)} – Capi’s Deck`;
     out = set(out, 'og:title', title).replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`);
     out = set(out, 'og:description', 'A flashcard deck shared on Capi’s Deck. Open the link to study it or add your own copy.');
+  } else if (invite) {
+    const title = 'You’re invited to a study circle – Capi’s Deck';
+    out = set(out, 'og:title', title).replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`);
+    out = set(out, 'og:description', 'Open the link to join the circle on Capi’s Deck, a free flashcard app with spaced repetition.');
   }
   return out;
 }
@@ -73,7 +86,7 @@ export default async function middleware(request: Request): Promise<Response | u
     const url = new URL(request.url);
     const page = await fetch(new URL(pageFile(url), url));
     if (!page.ok) return;
-    const html = rewriteHtml(await page.text(), url.origin, pickImage(url.searchParams.get('s')), deckNameFromLink(url));
+    const html = rewriteHtml(await page.text(), url.origin, pickImage(url.searchParams.get('s')), deckNameFromLink(url), isInviteLink(url));
     return new Response(html, {
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
     });

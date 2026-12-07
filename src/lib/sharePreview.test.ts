@@ -48,6 +48,13 @@ describe('share preview pictures', () => {
     expect(rewriteHtml(html, 'https://example.com', SHARE_IMAGES[0])).toContain('property="og:title" content="__SITE_TITLE__"');
   });
 
+  it('gives circle invites their own title', () => {
+    const out = rewriteHtml(html, 'https://example.com', SHARE_IMAGES[0], null, true);
+    expect(out).toContain('property="og:title" content="You’re invited to a study circle – Capi’s Deck"');
+    expect(out).toContain('<title>You’re invited to a study circle – Capi’s Deck</title>');
+    expect(out).toMatch(/property="og:description" content="Open the link to join the circle/);
+  });
+
   it('fetches a pre-rendered page’s own file', () => {
     expect(PRERENDERED).toEqual(PUBLIC_PAGES.map((p) => p.path));
     expect(pageFile(new URL('https://example.com/welcome?s=ab'))).toBe('/welcome/index.html');

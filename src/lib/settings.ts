@@ -5,7 +5,10 @@ import { getImage, putImage } from './images';
 
 export type ThemePref = 'light' | 'dark' | 'midnight' | 'system';
 export type FontPref = 'storybook' | 'arcade' | 'soft';
-export type WallpaperPref = 'cottage' | 'sakura' | 'night' | 'seaside' | 'ivy' | 'autumn' | 'lane' | 'scroll' | 'none' | 'custom';
+export type WallpaperId = 'snow' | 'meadow' | 'autumn' | 'night' | 'sailboat' | 'harbour' | 'stripes' | 'blush' | 'sage' | 'blue';
+export type WallpaperPref = WallpaperId | 'none' | 'custom';
+/** live: a painting with motion drawn over it (components/LiveWallpaper); pixel: pixel art, kept sharp. */
+export type WallpaperKind = 'live' | 'pixel' | 'paint' | 'color';
 
 export interface Settings {
   theme: ThemePref;
@@ -15,6 +18,8 @@ export interface Settings {
   sharpCustom: boolean;
   /** How see-through the page panels are: 0 is glass, 50 the theme's default, 100 solid. */
   panelOpacity: number;
+  /** The sidebar (and the phone bars) as frosted glass over the wallpaper. */
+  glassSidebar: boolean;
   doodles: boolean;
   /** A short ding on every correct answer. */
   ding: boolean;
@@ -30,18 +35,34 @@ export interface Settings {
 export const SETTINGS_KEY = 'margin:settings';
 const CUSTOM_WALLPAPER_ID = 'wallpaper:custom';
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'light', font: 'storybook', wallpaper: 'autumn', sharpCustom: true, panelOpacity: 0, doodles: true, ding: true, capi: true, noFluff: false };
+export const DEFAULT_SETTINGS: Settings = { theme: 'light', font: 'storybook', wallpaper: 'meadow', sharpCustom: true, panelOpacity: 0, glassSidebar: true, doodles: true, ding: true, capi: true, noFluff: false };
 
-export const WALLPAPERS: { id: Exclude<WallpaperPref, 'none' | 'custom'>; label: string; note: string }[] = [
-  { id: 'cottage', label: 'Cottage meadow', note: 'A red roof and a path through warm afternoon grass' },
-  { id: 'ivy', label: 'Ivy cottage', note: 'Timber beams, a chimney and a flower garden' },
-  { id: 'autumn', label: 'Autumn village', note: 'Hillside houses among orange trees, over a lake' },
-  { id: 'lane', label: 'Village lane', note: 'Wooden houses, a cherry tree and power lines' },
-  { id: 'scroll', label: 'Handscroll', note: 'A pagoda, pines and blossom painted on parchment' },
-  { id: 'sakura', label: 'Sakura shrine', note: 'A torii gate and cherry trees at dusk' },
-  { id: 'night', label: 'Night town', note: 'Lamplit windows, power lines and a vending machine' },
-  { id: 'seaside', label: 'Seaside sunset', note: 'A lighthouse and a soft apricot sea' },
+export interface Wallpaper {
+  id: WallpaperId;
+  label: string;
+  note: string;
+  kind: WallpaperKind;
+  /** File in public/wallpapers, or a solid colour for the colour kind. Keep in step with the boot script in index.html. */
+  src: string;
+}
+
+export const WALLPAPERS: Wallpaper[] = [
+  { id: 'snow', label: 'Snowy river', note: 'Snow falling on a lamplit river at night (moving)', kind: 'live', src: 'snow.jpg' },
+  { id: 'meadow', label: 'Windy meadow', note: 'Clouds drifting over a flower field in the wind (moving)', kind: 'live', src: 'meadow.jpg' },
+  { id: 'autumn', label: 'Autumn village', note: 'Hillside houses among orange trees, over a lake', kind: 'pixel', src: 'autumn.png' },
+  { id: 'night', label: 'Night town', note: 'Lamplit windows, power lines and a vending machine', kind: 'pixel', src: 'night.png' },
+  { id: 'sailboat', label: 'Open sea', note: 'A sailboat on a deep blue sea', kind: 'paint', src: 'sailboat.jpg' },
+  { id: 'harbour', label: 'Harbour town', note: 'A bell tower over a bay, in faded blue ink', kind: 'paint', src: 'harbour.jpg' },
+  { id: 'stripes', label: 'Blue stripes', note: 'Watercolour stripes on cream', kind: 'paint', src: 'stripes.jpg' },
+  { id: 'blush', label: 'Pink sky', note: 'A pink and lilac sky over a calm sea', kind: 'paint', src: 'blush.jpg' },
+  { id: 'sage', label: 'Sage', note: 'Plain sage green', kind: 'color', src: '#ccd3c1' },
+  { id: 'blue', label: 'Blue', note: 'Plain soft blue', kind: 'color', src: '#b8cbe6' },
 ];
+
+export const wallpaperById = (id: string) => WALLPAPERS.find((w) => w.id === id);
+
+/** The CSS image for a built-in wallpaper. */
+export const wallpaperImage = (w: Wallpaper) => (w.kind === 'color' ? `linear-gradient(${w.src}, ${w.src})` : `url("/wallpapers/${w.src}")`);
 
 export const FONTS: { id: FontPref; label: string; note: string }[] = [
   { id: 'storybook', label: 'Storybook', note: 'Serif headings, clean sans text' },
@@ -56,6 +77,8 @@ function load(): Settings {
       const saved = JSON.parse(raw);
       // The Pixel font option was removed; Arcade is the closest look.
       if (saved && saved.font === 'pixel') saved.font = 'arcade';
+      // Retired wallpapers (the old pixel scenes other than these two) fall back to the default.
+      if (saved && saved.wallpaper !== 'none' && saved.wallpaper !== 'custom' && !wallpaperById(saved.wallpaper)) delete saved.wallpaper;
       return { ...DEFAULT_SETTINGS, ...(saved as Partial<Settings>) };
     }
     // Carry over the theme chosen before customizations existed.
@@ -80,24 +103,26 @@ function apply(s: Settings) {
   root.dataset.wallpaper = s.noFluff ? 'none' : s.wallpaper;
   root.dataset.doodles = s.doodles && !s.noFluff ? 'on' : 'off';
   root.dataset.fluff = s.noFluff ? 'off' : 'on';
+  root.dataset.glass = s.glassSidebar && !s.noFluff ? 'on' : 'off';
   root.style.setProperty('--panel-t', String((s.panelOpacity - 50) / 50));
   if (s.noFluff) {
     root.style.setProperty('--wallpaper', 'none');
     return;
   }
-  root.dataset.sharp = s.wallpaper !== 'custom' || s.sharpCustom ? 'on' : 'off';
+  root.dataset.sharp = (s.wallpaper === 'custom' ? s.sharpCustom : wallpaperById(s.wallpaper)?.kind === 'pixel') ? 'on' : 'off';
   if (s.wallpaper === 'custom') {
     if (customUrl) root.style.setProperty('--wallpaper', `url("${customUrl}")`);
     else
       getImage(CUSTOM_WALLPAPER_ID).then((blob) => {
-        if (!blob) return update({ wallpaper: 'cottage' });
+        if (!blob) return update({ wallpaper: DEFAULT_SETTINGS.wallpaper });
         customUrl = URL.createObjectURL(blob);
         if (settings.wallpaper === 'custom') root.style.setProperty('--wallpaper', `url("${customUrl}")`);
       });
   } else if (s.wallpaper === 'none') {
     root.style.setProperty('--wallpaper', 'none');
   } else {
-    root.style.setProperty('--wallpaper', `url("/wallpapers/${s.wallpaper}.png")`);
+    const w = wallpaperById(s.wallpaper);
+    root.style.setProperty('--wallpaper', w ? wallpaperImage(w) : 'none');
   }
 }
 

@@ -7,6 +7,7 @@ import { Pomodoro, TimerHost } from './Pomodoro';
 import { PopupHost } from './PopupHost';
 import { XpBadge } from './XpBadge';
 import { Capi } from './Capi';
+import { LiveWallpaper } from './LiveWallpaper';
 import { PageSkeleton } from './PageSkeleton';
 import { useRouteFocus } from '../lib/useRouteFocus';
 import './Layout.css';
@@ -16,7 +17,7 @@ const NAV: { to: string; label: string; short: string; icon: LucideIcon; end?: b
   { to: '/decks', label: 'My decks', short: 'Decks', icon: Layers },
   { to: '/studio', label: 'Card studio', short: 'Studio', icon: PenLine },
   { to: '/progress', label: 'Progress', short: 'Progress', icon: ChartLine },
-  { to: '/friends', label: 'Friends', short: 'Friends', icon: Users },
+  { to: '/friends', label: 'My Friends', short: 'My Friends', icon: Users },
 ];
 
 export function Layout() {
@@ -70,6 +71,7 @@ export function Layout() {
       </header>
 
       <main id="main" ref={mainRef} tabIndex={-1} className={`stage is-${frame}`}>
+        <LiveWallpaper />
         <div className="main-inner">
           <StorageNotice />
           {frame === 'sheet' ? (

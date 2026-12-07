@@ -57,6 +57,12 @@ export default defineConfig(({ mode }) => {
               handler: 'CacheFirst',
               options: { cacheName: 'cjk-fonts', expiration: { maxEntries: 400 } },
             },
+            {
+              // The painted wallpapers (~580 KB together) are cached once chosen, not precached for everyone.
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/wallpapers\/[\w-]+\.jpg$/.test(url.pathname),
+              handler: 'CacheFirst',
+              options: { cacheName: 'wallpapers', expiration: { maxEntries: 20 } },
+            },
           ],
           // Any future /api or auth callback path must go in navigateFallbackDenylist.
           navigateFallback: 'index.html',

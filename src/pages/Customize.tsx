@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, ImagePlus, ImageUp } from 'lucide-react';
-import { customWallpaperUrl, FONTS, hasCustomWallpaper, setCustomWallpaper, update, useSettings, WALLPAPERS, type ThemePref } from '../lib/settings';
+import { Check, ImagePlus, ImageUp, PanelLeft } from 'lucide-react';
+import { customWallpaperUrl, FONTS, hasCustomWallpaper, setCustomWallpaper, update, useSettings, wallpaperImage, WALLPAPERS, type ThemePref } from '../lib/settings';
 import { showToast } from '../lib/toast';
-import { AccountSection } from '../components/AccountSection';
 import './Customize.css';
 
 const THEMES: { id: ThemePref; label: string }[] = [
@@ -52,25 +51,23 @@ export function Customize() {
         <h1>Customizations</h1>
       </header>
 
-      <div className="cz-top">
-        <AccountSection />
-
-        <section className={`cz-card nofluff-card${s.noFluff ? ' is-on' : ''}`} aria-labelledby="nofluff-heading">
-          <div className="cz-toggle-row">
+      <section className={`cz-card nofluff-card${s.noFluff ? ' is-on' : ''}`} aria-labelledby="nofluff-heading">
+        <div className="cz-toggle-row">
+          <div className="nofluff-text">
             <h2 id="nofluff-heading">No fluff mode</h2>
-            <input
-              type="checkbox"
-              role="switch"
-              className="mini-switch"
-              checked={s.noFluff}
-              aria-labelledby="nofluff-heading"
-              aria-describedby="nofluff-desc"
-              onChange={(e) => update({ noFluff: e.target.checked })}
-            />
+            <p id="nofluff-desc">Plain cards. No wallpaper, Capi, pop-ups, EXP or sounds.</p>
           </div>
-          <p id="nofluff-desc">Plain cards. No wallpaper, Capi, pop-ups, EXP or sounds.</p>
-        </section>
-      </div>
+          <input
+            type="checkbox"
+            role="switch"
+            className="mini-switch"
+            checked={s.noFluff}
+            aria-labelledby="nofluff-heading"
+            aria-describedby="nofluff-desc"
+            onChange={(e) => update({ noFluff: e.target.checked })}
+          />
+        </div>
+      </section>
 
       {s.noFluff && <p className="notice">No fluff mode is on, so the wallpaper, font and extras below are paused. Theme still applies.</p>}
 
@@ -79,7 +76,9 @@ export function Customize() {
         <div className="tile-grid" role="group" aria-labelledby="wall-heading">
           {WALLPAPERS.map((w) => (
             <button key={w.id} type="button" className="tile" aria-pressed={s.wallpaper === w.id} title={w.note} onClick={() => update({ wallpaper: w.id })}>
-              <span className="tile-thumb is-pixel" style={{ backgroundImage: `url(/wallpapers/${w.id}.png)` }} aria-hidden="true" />
+              <span className={`tile-thumb${w.kind === 'pixel' ? ' is-pixel' : ''}`} style={{ backgroundImage: wallpaperImage(w) }} aria-hidden="true">
+                {w.kind === 'live' && <span className="tile-live">Moving</span>}
+              </span>
               <span className="tile-label">
                 {w.label}
                 {s.wallpaper === w.id && <Check size={14} aria-hidden="true" />}
@@ -144,6 +143,18 @@ export function Customize() {
               Solid
             </span>
           </div>
+          <button
+            type="button"
+            className="cz-choice glass-choice"
+            aria-pressed={s.glassSidebar && !s.noFluff}
+            disabled={s.noFluff}
+            title="Frosted glass sidebar, as see-through as the pages"
+            onClick={() => update({ glassSidebar: !s.glassSidebar })}
+          >
+            <PanelLeft size={16} aria-hidden="true" />
+            Glass sidebar
+            {s.glassSidebar && !s.noFluff && <Check size={14} aria-hidden="true" />}
+          </button>
           {s.wallpaper === 'custom' && (
             <label className="cz-toggle-row">
               <span>Keep pixels sharp when scaled up</span>

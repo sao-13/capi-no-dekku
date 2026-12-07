@@ -19,12 +19,6 @@
   font-size: var(--fs-md);
 }
 
-.cz-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
-  gap: var(--s3);
-}
-
 .cz-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -48,6 +42,11 @@
   border-color: var(--text);
   background: var(--text);
   color: var(--bg);
+}
+
+.nofluff-text {
+  display: grid;
+  gap: 4px;
 }
 
 .nofluff-card p {
@@ -79,7 +78,7 @@
 
 .tile-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--s2);
 }
 
@@ -134,6 +133,7 @@
 }
 
 .tile-thumb {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
@@ -143,6 +143,27 @@
   background-size: cover;
   background-position: center;
   color: var(--muted);
+}
+
+/* Marks the wallpapers that move. */
+.tile-live {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.glass-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
 }
 
 .tile-thumb.is-pixel {
@@ -343,7 +364,6 @@
 }
 
 @container (max-width: 640px) {
-  .cz-top,
   .cz-row {
     grid-template-columns: minmax(0, 1fr);
   }

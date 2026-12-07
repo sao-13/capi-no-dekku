@@ -1,5 +1,5 @@
 /*
-  Desktop: a cream sidebar with a dark rule, and the page floating over a pixel-art wallpaper.
+  Desktop: a cream sidebar with a dark rule, and the page floating over a wallpaper.
   Phones: a top bar and bottom tabs over the same wallpaper.
 */
 
@@ -409,6 +409,47 @@ body {
 :root[data-theme='dark'] .stage.is-focus::before,
 :root[data-theme='midnight'] .stage.is-focus::before {
   filter: brightness(0.75) saturate(0.75);
+}
+
+/*
+  Glass sidebar (a Customizations choice, off in No fluff): the wallpaper runs under the sidebar and the
+  phone bars, which become frosted glass with a light sheen and a bright edge. How see-through and how
+  blurred follow the panel slider, so the sidebar and the pages are always the same glass.
+*/
+:root[data-glass='on'] .stage::before {
+  inset: 0;
+}
+
+:root[data-glass='on'] .sidebar,
+:root[data-glass='on'] .topbar,
+:root[data-glass='on'] .tabbar {
+  background:
+    linear-gradient(165deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.03) 45%, rgb(255 255 255 / 0.08)),
+    color-mix(in srgb, var(--sidebar) var(--panel-alpha), transparent);
+  -webkit-backdrop-filter: blur(var(--panel-blur)) saturate(1.5);
+  backdrop-filter: blur(var(--panel-blur)) saturate(1.5);
+  /* Over a dark painting the glass can't keep muted or accent text at 4.5:1, so everything uses the text colour. */
+  --muted: var(--text);
+  --accent-ink: var(--text);
+}
+
+/* With one text colour, the active phone tab is marked by a bar instead. */
+:root[data-glass='on'] .tab-link.active {
+  box-shadow: inset 0 3px 0 var(--text);
+}
+
+:root[data-glass='on'] .sidebar {
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.4),
+    inset 1px 1px 0 rgb(255 255 255 / 0.3);
+}
+
+:root[data-glass='on'] .topbar {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 rgb(255 255 255 / 0.4);
+}
+
+:root[data-glass='on'] .tabbar {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
 }
 
 /* Nothing to dim on plain paper (Plain wallpaper or No fluff mode). */

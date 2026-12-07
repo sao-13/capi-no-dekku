@@ -22,7 +22,7 @@
       // Apply saved look-and-feel before first paint so there is no flash (see src/lib/settings.ts).
       (function () {
         var root = document.documentElement;
-        var s = { theme: 'light', font: 'storybook', wallpaper: 'autumn', panelOpacity: 0, doodles: true, noFluff: false };
+        var s = { theme: 'light', font: 'storybook', wallpaper: 'meadow', panelOpacity: 0, glassSidebar: true, doodles: true, noFluff: false };
         try {
           var saved = JSON.parse(localStorage.getItem('margin:settings') || 'null');
           if (saved) for (var k in saved) s[k] = saved[k];
@@ -47,6 +47,11 @@
         root.dataset.theme = s.theme === 'system'
           ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
           : s.theme;
+        // Built-in wallpapers, kept in step with WALLPAPERS in src/lib/settings.ts. Retired ones fall back to the default, meadow.
+        var walls = { snow: 'snow.jpg', meadow: 'meadow.jpg', autumn: 'autumn.png', night: 'night.png', sailboat: 'sailboat.jpg',
+          harbour: 'harbour.jpg', stripes: 'stripes.jpg', blush: 'blush.jpg', sage: '#ccd3c1', blue: '#b8cbe6' };
+        if (s.wallpaper !== 'custom' && s.wallpaper !== 'none' && !walls[s.wallpaper]) s.wallpaper = 'meadow';
+        root.dataset.glass = s.glassSidebar && !s.noFluff ? 'on' : 'off';
         if (s.noFluff) { s.font = 'plain'; s.wallpaper = 'none'; s.doodles = false; }
         root.dataset.font = s.font;
         root.dataset.wallpaper = s.wallpaper;
@@ -54,8 +59,10 @@
         root.dataset.fluff = s.noFluff ? 'off' : 'on';
         if (typeof s.panelOpacity === 'number') root.style.setProperty('--panel-t', String((s.panelOpacity - 50) / 50));
         if (s.wallpaper !== 'custom' && s.wallpaper !== 'none') {
-          root.style.setProperty('--wallpaper', 'url("/wallpapers/' + s.wallpaper + '.png")');
-        }
+          var w = walls[s.wallpaper];
+          root.style.setProperty('--wallpaper', w.charAt(0) === '#' ? 'linear-gradient(' + w + ', ' + w + ')' : 'url("/wallpapers/' + w + '")');
+          root.dataset.sharp = s.wallpaper === 'autumn' || s.wallpaper === 'night' ? 'on' : 'off';
+        } else if (s.wallpaper === 'custom') root.dataset.sharp = s.sharpCustom === false ? 'off' : 'on';
       })();
     </script>
     <style>

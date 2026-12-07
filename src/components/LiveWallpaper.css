@@ -1,0 +1,46 @@
+/* The moving wallpaper sits over the still one (.stage::before) and under the page, with the theme's tint on top. */
+.live-wall {
+  position: fixed;
+  inset: 0 0 0 var(--sidebar-w);
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.live-wall.is-ready {
+  opacity: 1;
+}
+
+.live-wall canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.live-wall::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--wallpaper-tint);
+}
+
+:root[data-glass='on'] .live-wall {
+  inset: 0;
+}
+
+/* The shaders zoom in a little (lib/liveScenes.ts coverUV) so displaced samples stay inside the painting;
+   the still underneath matches, so the canvas fading in doesn't jump. */
+:root[data-wallpaper='snow'] .stage::before {
+  transform: scale(1.01);
+}
+
+:root[data-wallpaper='meadow'] .stage::before {
+  transform: scale(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-wall {
+    transition: none;
+  }
+}

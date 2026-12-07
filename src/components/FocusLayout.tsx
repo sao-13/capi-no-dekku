@@ -5,6 +5,7 @@ import { StorageNotice } from './StorageNotice';
 import { TimerHost } from './Pomodoro';
 import { PopupHost } from './PopupHost';
 import { Capi } from './Capi';
+import { LiveWallpaper } from './LiveWallpaper';
 import { PageSkeleton } from './PageSkeleton';
 import { useRouteFocus } from '../lib/useRouteFocus';
 import './Layout.css';
@@ -20,6 +21,7 @@ export function FocusLayout() {
       </a>
 
       <main id="main" ref={mainRef} tabIndex={-1} className="stage is-solo is-focus">
+        <LiveWallpaper focus />
         <div className="main-inner">
           <StorageNotice />
           <Suspense fallback={<PageSkeleton />}>

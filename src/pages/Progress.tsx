@@ -220,7 +220,7 @@ export function Progress() {
                       <td>
                         <div className="mastery">
                           <div className="progress-track" aria-hidden="true">
-                            <div className="progress-fill" style={{ width: `${pct}%` }} />
+                            {pct > 0 && <div className="progress-fill" style={{ width: `${pct}%` }} />}
                           </div>
                           <span>
                             {d.mastered} of {d.cards}

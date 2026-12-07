@@ -100,3 +100,31 @@
     flex-wrap: wrap;
   }
 }
+
+/* Mastery bars glow red; No fluff keeps the flat accent bar. */
+:root:not([data-fluff='off']) .progress-deck-table .progress-track {
+  height: 8px;
+  overflow: visible;
+}
+
+:root:not([data-fluff='off']) .progress-deck-table .progress-fill {
+  background: var(--glow-red);
+  box-shadow:
+    0 0 6px var(--glow-red),
+    0 0 16px color-mix(in srgb, var(--glow-red) 65%, transparent);
+  animation: mastery-glow 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes mastery-glow {
+  to {
+    box-shadow:
+      0 0 10px var(--glow-red),
+      0 0 24px color-mix(in srgb, var(--glow-red) 80%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-deck-table .progress-fill {
+    animation: none;
+  }
+}

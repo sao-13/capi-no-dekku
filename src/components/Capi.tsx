@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { CAPI_DROPPED, CAPI_LANDED, CAPI_POKED, CAPI_THROWN, CAPI_WOKEN } from '../content/messages';
 import { useSettings } from '../lib/settings';
 import { BODY, PALETTE } from './capiSprite';
@@ -26,9 +26,16 @@ export function cheerCapi() {
 
 const SAY_EVENT = 'capi:say';
 
-/** Put a line in Capi's speech bubble. */
-export function sayCapi(text: string) {
-  window.dispatchEvent(new CustomEvent<string>(SAY_EVENT, { detail: text }));
+/** Put a line in Capi's speech bubble, waking him if he's asleep. */
+export function sayCapi(text: string, ms?: number) {
+  window.dispatchEvent(new CustomEvent<{ text: string; ms?: number }>(SAY_EVENT, { detail: { text, ms } }));
+}
+
+const LOOK_EVENT = 'capi:look';
+
+/** Something just turned up at screen x (the corner messenger): Capi turns to it, startled. */
+export function capiLookAt(x: number) {
+  window.dispatchEvent(new CustomEvent<number>(LOOK_EVENT, { detail: x }));
 }
 
 const GRAVITY = 1900; // px/s²
@@ -89,12 +96,15 @@ function CapiPet({ size = SIZE, awake = false, perch, motto }: CapiProps) {
   const [mode, setModeState] = useState<Mode>('sleep');
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState<1 | -1>(1);
-  const [bubble, setBubble] = useState<{ id: number; text: string } | null>(null);
+  const [bubble, setBubble] = useState<{ id: number; text: string; align: 'mid' | 'start' | 'end' } | null>(null);
   const bubbleTimer = useRef<number | undefined>(undefined);
 
   const say = (text: string, ms = 2600) => {
     window.clearTimeout(bubbleTimer.current);
-    setBubble({ id: Date.now(), text });
+    // Near a screen edge the bubble hangs to the inside, so a longer line isn't cut off.
+    const mid = s.current.x + W / 2;
+    const align = mid - 110 < 8 ? 'start' : mid + 110 > window.innerWidth - 8 ? 'end' : 'mid';
+    setBubble({ id: Date.now(), text, align });
     bubbleTimer.current = window.setTimeout(() => setBubble(null), ms);
   };
 
@@ -132,9 +142,27 @@ function CapiPet({ size = SIZE, awake = false, perch, motto }: CapiProps) {
   }, []);
 
   useEffect(() => {
-    const onSay = (e: Event) => say((e as CustomEvent<string>).detail);
+    const onSay = (e: Event) => {
+      const { text, ms } = (e as CustomEvent<{ text: string; ms?: number }>).detail;
+      if (s.current.mode === 'sleep') setMode('idle', rand(2500, 4000));
+      say(text, ms);
+    };
     window.addEventListener(SAY_EVENT, onSay);
     return () => window.removeEventListener(SAY_EVENT, onSay);
+  }, []);
+
+  // Another capybara pops up in the corner: turn to look at it, surprised.
+  useEffect(() => {
+    const onLook = (e: Event) => {
+      const st = s.current;
+      if (st.mode === 'held' || st.mode === 'fall' || st.mode === 'slide') return;
+      st.dir = (e as CustomEvent<number>).detail > st.x + W / 2 ? 1 : -1;
+      setDir(st.dir);
+      setMode('startled', 2400);
+      say('!?', 1400);
+    };
+    window.addEventListener(LOOK_EVENT, onLook);
+    return () => window.removeEventListener(LOOK_EVENT, onLook);
   }, []);
 
   // A hop on cheerCapi(), waking him if asleep. Not while he's carried or in the air.
@@ -397,7 +425,7 @@ function CapiPet({ size = SIZE, awake = false, perch, motto }: CapiProps) {
     <div
       ref={elRef}
       className={`capi is-${mode}${size > SIZE ? ' is-big' : ''}`}
-      style={{ width: W, height: H }}
+      style={{ width: W, height: H, '--capi-w': `${W}px` } as CSSProperties}
       role="button"
       tabIndex={0}
       aria-label={mode === 'sleep' ? 'Capi the capybara, asleep. Press to wake him.' : 'Capi the capybara. Press to say hi, or drag him somewhere.'}
@@ -418,7 +446,7 @@ function CapiPet({ size = SIZE, awake = false, perch, motto }: CapiProps) {
         </span>
       )}
       {bubble ? (
-        <span key={bubble.id} className="capi-bubble" aria-live="polite">
+        <span key={bubble.id} className={`capi-bubble is-${bubble.align}`} aria-live="polite">
           {bubble.text}
         </span>
       ) : (

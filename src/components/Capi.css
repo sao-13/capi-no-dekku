@@ -136,8 +136,23 @@
   line-height: 1.25;
   text-align: center;
   pointer-events: none;
-  transform: translateX(-50%);
+  translate: -50% 0;
+  transform-origin: 50% 100%;
   animation: capi-bubble 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Near a screen edge the bubble hangs toward the inside, its tail still over his head. */
+.capi-bubble.is-start {
+  left: 0;
+  translate: none;
+  transform-origin: 20% 100%;
+}
+
+.capi-bubble.is-end {
+  left: auto;
+  right: 0;
+  translate: none;
+  transform-origin: 80% 100%;
 }
 
 .capi-bubble::after {
@@ -153,10 +168,19 @@
   transform: rotate(45deg);
 }
 
+.capi-bubble.is-start::after {
+  left: calc(var(--capi-w) / 2 - 5px);
+}
+
+.capi-bubble.is-end::after {
+  left: auto;
+  right: calc(var(--capi-w) / 2 - 5px);
+}
+
 @keyframes capi-bubble {
   from {
     opacity: 0;
-    transform: translateX(-50%) scale(0.6);
+    transform: scale(0.6);
   }
 }
 

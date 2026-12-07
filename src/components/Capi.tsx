@@ -13,7 +13,7 @@ import './Capi.css';
 
 const SIZE = 96; // 24 px of art at 4x: whole multiples keep the pixels crisp
 const SPEED = 20; // px per second, an amble
-const SURFACES = '.panel, .sheet, .session-done-card, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .cz-card, .deck-tile, .deck-start-tile, .filedrop, .mcq-option, .option, .fc-card, .lp-window, .lp-intro, .lp-list, .lp-ready, .lp-perch';
+const SURFACES = '.panel, .sheet, .session-done-card, .studio-head, .studio-pane, .sticky-note, .index-card, .tile, .cz-card, .deck-tile, .deck-start-tile, .filedrop, .mcq-option, .option, .fc-card, .lp-window, .lp-intro, .lp-list, .lp-ready, .lp-perch, .nf-window';
 
 type Mode = 'walk' | 'idle' | 'sleep' | 'startled' | 'cheer' | 'held' | 'fall' | 'slide';
 

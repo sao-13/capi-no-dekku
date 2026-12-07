@@ -1,0 +1,66 @@
+/* A System-style alert window: title bar in --note-bar, like the timer and the sticky notes. */
+.nf-window {
+  max-width: 640px;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.nf-bar {
+  padding: var(--s-half) var(--s2);
+  border-bottom: 2px solid var(--ink);
+  background: var(--note-bar);
+  color: var(--note-bar-ink);
+  font-family: var(--font-cute);
+  font-size: var(--fs-sm);
+}
+
+.nf-body {
+  display: flex;
+  gap: var(--s3);
+  align-items: flex-start;
+  padding: var(--s3);
+}
+
+.nf-text {
+  display: grid;
+  gap: var(--s2);
+}
+
+.nf-text h1 {
+  font-size: var(--fs-lg);
+}
+
+.nf-text p {
+  color: var(--muted);
+}
+
+.nf-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.nf-compass {
+  display: none;
+  color: var(--muted);
+}
+
+/* No fluff: the plain compass instead of Capi. */
+:root[data-fluff='off'] .nf-capi {
+  display: none;
+}
+
+:root[data-fluff='off'] .nf-compass {
+  display: block;
+}
+
+:root[data-fluff='off'] .nf-window {
+  box-shadow: none;
+}
+
+@media (max-width: 560px) {
+  .nf-body {
+    flex-direction: column;
+  }
+}

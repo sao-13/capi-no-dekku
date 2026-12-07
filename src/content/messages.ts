@@ -83,6 +83,9 @@ export const CAPI_DROPPED = ['wheee', 'new spot, nice', 'put me down gently!!', 
 /** Landing page: what Capi says on "Coming from another app?". */
 export const CAPI_IMPORT = 'you can import cards from other apps yk!';
 
+/** Capi on the page-not-found screen. */
+export const CAPI_LOST = 'huh?? nothing here. i looked everywhere!!';
+
 /**
  * Capi's tips in the "Tutorial Cards | Chemistry" deck, one entry per card in the order they come
  * up: Basic, Reversed, Cloze, Multiple Choice, Type-in, Image. Each pair is

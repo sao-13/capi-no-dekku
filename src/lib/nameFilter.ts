@@ -34,6 +34,18 @@ export function nameProblem(raw: string): NameProblem | null {
   return null;
 }
 
+/** The share link's title, as `create_deck_share` makes it: trim, first 40 characters, trim. */
+export function shareTitle(deckName: string): string {
+  return [...deckName.trim()].slice(0, NAME_MAX).join('').trim();
+}
+
+/** The deck name a share link carries in `?d=`. Anyone can edit it, so it only shows until the real name loads. */
+export function shareNameHint(raw: string | null): string | null {
+  if (!raw) return null;
+  const title = shareTitle(raw);
+  return nameProblem(title) ? null : title;
+}
+
 const NAME_MESSAGES: Record<NameProblem, string> = {
   length: 'Use 1 to 40 characters.',
   control: 'Use letters, numbers and spaces only.',

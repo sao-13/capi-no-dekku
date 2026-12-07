@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import middleware, { config, isPreviewBot, pickImage, rewriteHtml, SHARE_IMAGES } from '../../middleware';
-import { freshLink } from './social';
+import middleware, { BLOCKED_WORDS, config, deckNameFromLink, isPreviewBot, pickImage, rewriteHtml, SHARE_IMAGES } from '../../middleware';
+import { BLOCKED_WORDS as NAME_BLOCKED, shareNameHint } from './nameFilter';
+import { freshLink, shareLink } from './social';
 import html from '../../index.html?raw';
 
 const files = Object.keys(import.meta.glob('../../public/{og.png,og-options/*.png}'));
@@ -26,6 +27,32 @@ describe('share preview pictures', () => {
     expect(out).toContain('property="og:image" content="https://example.com/og-options/og-4.png"');
     expect(out).toContain(`property="og:image:alt" content="${SHARE_IMAGES[2].alt}"`);
     expect(out).toContain('property="og:image:width" content="1200"');
+  });
+
+  it('shows a shared deck’s name from the link, checked and escaped', () => {
+    const token = 'a'.repeat(64);
+    const link = (d: string, path = `/share/${token}`) => new URL(`https://example.com${path}?d=${encodeURIComponent(d)}&s=x1`);
+    expect(deckNameFromLink(link('  Biology 101 '))).toBe('Biology 101');
+    expect(deckNameFromLink(link('Biology', '/decks/abc'))).toBeNull();
+    expect(deckNameFromLink(link('Biology', '/share/abc'))).toBeNull();
+    expect(deckNameFromLink(link('   '))).toBeNull();
+    expect(deckNameFromLink(link('sh.it happens'))).toBeNull();
+    expect(deckNameFromLink(link('a\u0007b'))).toBeNull();
+    expect(deckNameFromLink(link('x'.repeat(50)))).toBe('x'.repeat(40));
+
+    const out = rewriteHtml(html, 'https://example.com', SHARE_IMAGES[0], '<b>"Cats" & $1</b>');
+    expect(out).toContain('property="og:title" content="Shared deck: &lt;b&gt;&quot;Cats&quot; &amp; $1&lt;/b&gt; – Capi’s Deck"');
+    expect(out).toContain('<title>Shared deck: &lt;b&gt;&quot;Cats&quot; &amp; $1&lt;/b&gt; – Capi’s Deck</title>');
+    expect(rewriteHtml(html, 'https://example.com', SHARE_IMAGES[0])).toContain('property="og:title" content="Capi’s Deck"');
+  });
+
+  it('keeps the same blocked words as the name filter, and the same rules', () => {
+    expect(BLOCKED_WORDS).toEqual([...NAME_BLOCKED]);
+    const token = 'b'.repeat(64);
+    for (const name of ['Biology', ' Kanji N5 ', 'Kantot', 'x'.repeat(45), '']) {
+      expect(deckNameFromLink(new URL(`https://example.com/share/${token}?d=${encodeURIComponent(name)}`))).toBe(shareNameHint(name));
+    }
+    expect(shareLink(token, 'Kanji N5')).toBe(`/share/${token}?d=Kanji%20N5`);
   });
 
   it('only steps in for preview bots', async () => {

@@ -22,10 +22,39 @@ export function pickImage(s: string | null, random: () => number = Math.random) 
   return SHARE_IMAGES[hash % SHARE_IMAGES.length];
 }
 
-export function rewriteHtml(html: string, origin: string, image: (typeof SHARE_IMAGES)[number]) {
+// Copy of src/lib/nameFilter.ts BLOCKED_WORDS; sharePreview.test.ts checks they match.
+export const BLOCKED_WORDS = [
+  'fuck', 'shit', 'cunt', 'bitch', 'whore', 'slut', 'faggot',
+  'nigger', 'nigga', 'retard', 'porn', 'hentai', 'nazi',
+  'putangina', 'tangina', 'kantot', 'pakyu',
+];
+
+/**
+ * The deck name a share link carries in `?d=`, by the same rules as `shareNameHint`. Anyone can
+ * edit the link, so the name is checked like a share title and escaped before it goes in the page.
+ */
+export function deckNameFromLink(url: URL): string | null {
+  if (!/^\/share\/[0-9a-f]{64}\/?$/i.test(url.pathname)) return null;
+  const name = [...(url.searchParams.get('d') ?? '').trim()].slice(0, 40).join('').trim();
+  if (!name || /[\u0000-\u001f\u007f-\u009f]/.test(name)) return null;
+  const flat = name.toLowerCase().replace(/[_.\-*]/g, '');
+  return BLOCKED_WORDS.some((word) => flat.includes(word)) ? null : name;
+}
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+export function rewriteHtml(html: string, origin: string, image: (typeof SHARE_IMAGES)[number], deckName: string | null = null) {
+  // A function replacement, so a `$` in a deck name is never read as a pattern.
   const set = (source: string, property: string, value: string) =>
-    source.replace(new RegExp(`(<meta\\s+property="${property}"\\s+content=")[^"]*(")`), `$1${value}$2`);
-  return set(set(html, 'og:image', origin + image.path), 'og:image:alt', image.alt);
+    source.replace(new RegExp(`(<meta\\s+property="${property}"\\s+content=")[^"]*(")`), (_, start: string, end: string) => start + value + end);
+  let out = set(set(html, 'og:image', origin + image.path), 'og:image:alt', image.alt);
+  if (deckName) {
+    const title = `Shared deck: ${escapeHtml(deckName)} – Capi’s Deck`;
+    out = set(out, 'og:title', title).replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`);
+    out = set(out, 'og:description', 'A flashcard deck shared on Capi’s Deck. Open the link to study it or add your own copy.');
+  }
+  return out;
 }
 
 export default async function middleware(request: Request): Promise<Response | undefined> {
@@ -35,7 +64,7 @@ export default async function middleware(request: Request): Promise<Response | u
     const url = new URL(request.url);
     const page = await fetch(new URL('/index.html', url));
     if (!page.ok) return;
-    const html = rewriteHtml(await page.text(), url.origin, pickImage(url.searchParams.get('s')));
+    const html = rewriteHtml(await page.text(), url.origin, pickImage(url.searchParams.get('s')), deckNameFromLink(url));
     return new Response(html, {
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
     });

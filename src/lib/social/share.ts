@@ -1,13 +1,9 @@
 import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type Backup, type BackupCard, type BackupDeck, type BackupFile } from '../importExport';
 import { uid } from '../repo/uuid';
-import { NAME_MAX } from '../nameFilter';
 import type { CardType } from '../types';
 import type { SharedDeck } from './types';
 
-/** The share link's title, as `create_deck_share` makes it: trim, first 40 characters, trim. */
-export function shareTitle(deckName: string): string {
-  return [...deckName.trim()].slice(0, NAME_MAX).join('').trim();
-}
+export { shareNameHint, shareTitle } from '../nameFilter';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

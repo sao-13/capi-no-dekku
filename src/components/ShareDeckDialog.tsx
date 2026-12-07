@@ -103,7 +103,7 @@ function ShareBody({ deck, onClose }: { deck: Deck; onClose: () => void }) {
         </div>
       )}
       {mine.map((share, i) => {
-        const link = shareLink(share.token);
+        const link = shareLink(share.token, share.title);
         return (
           <div className="field" key={share.id}>
             <label className="field-label" htmlFor={`${id}-${i}`}>

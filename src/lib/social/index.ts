@@ -585,7 +585,8 @@ const origin = () => (typeof location === 'undefined' ? '' : location.origin);
 export const friendInviteLink = (code: string) => `${origin()}/friends?add=${encodeURIComponent(code)}`;
 // Links shared before /join existed (`/friends?join=`) still work on the Friends page.
 export const circleInviteLink = (token: string) => `${origin()}/join/${token}`;
-export const shareLink = (token: string) => `${origin()}/share/${token}`;
+/** `title` rides along as `?d=` so link previews and signed-out visitors can show the deck's name. */
+export const shareLink = (token: string, title?: string) => `${origin()}/share/${token}${title ? `?d=${encodeURIComponent(title)}` : ''}`;
 
 /** A random `s` on this site's links, so each copy can show a different share picture (middleware.ts). */
 export function freshLink(text: string, base = origin()): string {

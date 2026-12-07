@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CopyPlus, Flag, FolderOpen } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, CopyPlus, Flag, FolderOpen, Play } from 'lucide-react';
 import { CardSummary } from '../components/CardContent';
 import { ReportDialog, type ReportTarget } from '../components/ReportDialog';
 import { SignInGate } from '../components/SignInGate';
 import { plural, todayKey } from '../lib/dates';
 import { planImport } from '../lib/importExport';
+import { shareNameHint } from '../lib/nameFilter';
 import { getSharedDeck, isToken, savePendingLink, useSocialGate, type SharedDeck as Shared } from '../lib/social';
 import { prepareSharedCopy } from '../lib/social/share';
 import { newSrs } from '../lib/srs';
@@ -20,6 +21,9 @@ export function SharedDeck() {
   const { token = '' } = useParams();
   const valid = isToken(token);
   const gate = useSocialGate();
+  const [params] = useSearchParams();
+  // Only a hint until the real name loads; a link that doesn't work keeps the plain heading.
+  const heading = shareNameHint(params.get('d')) ?? 'Shared deck';
 
   const head = (
     <Link to="/decks" className="breadcrumb">
@@ -29,19 +33,19 @@ export function SharedDeck() {
   );
 
   if (!valid) return <Gone head={head} message="This link doesn’t work." />;
-  if (gate.mode === 'guest' || gate.mode === 'unavailable') return <SharedGate head={head} token={token} guest={gate.mode === 'guest'} />;
+  if (gate.mode === 'guest' || gate.mode === 'unavailable') return <SharedGate head={head} heading={heading} token={token} guest={gate.mode === 'guest'} />;
   if (gate.mode === 'offline') {
     return (
       <div className="page">
         <header className="page-head">
           {head}
-          <h1>Shared deck</h1>
+          <h1>{heading}</h1>
         </header>
         <p className="muted">You’re offline. Open this link again when you’re back online.</p>
       </div>
     );
   }
-  return <SharedPreview key={token} token={token} head={head} />;
+  return <SharedPreview key={token} token={token} head={head} heading={heading} />;
 }
 
 function Gone({ head, message }: { head: ReactNode; message: string }) {
@@ -64,21 +68,22 @@ function Gone({ head, message }: { head: ReactNode; message: string }) {
   );
 }
 
-function SharedGate({ head, token, guest }: { head: ReactNode; token: string; guest: boolean }) {
+function SharedGate({ head, heading, token, guest }: { head: ReactNode; heading: string; token: string; guest: boolean }) {
   const [kept] = useState(() => guest && savePendingLink('share', token));
   return (
     <div className="page">
       <header className="page-head">
         {head}
-        <h1>Shared deck</h1>
+        <h1>{heading}</h1>
       </header>
       <SignInGate feature="Shared deck">{null}</SignInGate>
-      {kept && <p className="muted">We’ll keep your link. Open Friends again after signing in.</p>}
+      {kept && <p className="muted">We’ll keep your link. Open My Friends again after signing in.</p>}
     </div>
   );
 }
 
-function SharedPreview({ token, head }: { token: string; head: ReactNode }) {
+function SharedPreview({ token, head, heading }: { token: string; head: ReactNode; heading: string }) {
+  const navigate = useNavigate();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [added, setAdded] = useState<string | null>(null);
   const [report, setReport] = useState<ReportTarget | null>(null);
@@ -119,18 +124,27 @@ function SharedPreview({ token, head }: { token: string; head: ReactNode }) {
     return { cards, total: copy.backup.cards.length, subDecks: copy.backup.decks.length - 1 };
   }, [shared]);
 
-  function addCopy() {
-    if (!shared) return;
+  /** The new deck's id, or null when it couldn't be added. */
+  function addCopy(): string | null {
+    if (!shared) return null;
+    if (added) return added;
     // Fresh ids on every copy.
     const now = Date.now();
     const copy = prepareSharedCopy(shared, { now });
     if (!copy.ok) {
       showToast('This deck couldn’t be added. Try again in a moment.', { tone: 'error' });
-      return;
+      return null;
     }
     importData(planImport(getSnapshot().data, { kind: 'backup', backup: copy.backup, keepProgress: false }, { today: todayKey(), now }));
     setAdded(copy.deckId);
     showToast(`Added ${shared.deck.name} to your decks.`);
+    return copy.deckId;
+  }
+
+  // Studying needs a copy of your own, since that's where the progress is kept.
+  function study() {
+    const id = addCopy();
+    if (id) navigate(`/decks/${id}/study`);
   }
 
   if (load.state === 'gone') return <Gone head={head} message="This link doesn’t work. It may have been switched off." />;
@@ -140,7 +154,7 @@ function SharedPreview({ token, head }: { token: string; head: ReactNode }) {
       <div className="page" aria-busy="true">
         <header className="page-head">
           {head}
-          <h1>Shared deck</h1>
+          <h1>{heading}</h1>
         </header>
         <span className="spinner" role="status" aria-label="Loading the shared deck" />
       </div>
@@ -191,7 +205,13 @@ function SharedPreview({ token, head }: { token: string; head: ReactNode }) {
       <div className="section">
         <p className="muted">You’ll get your own copy. Your progress starts fresh.</p>
         <div className="btn-row">
-          <button type="button" className="btn btn-primary btn-lg" disabled={added !== null} onClick={addCopy}>
+          {preview.total > 0 && (
+            <button type="button" className="btn btn-primary btn-lg" onClick={study}>
+              <Play size={18} aria-hidden="true" />
+              Study this deck
+            </button>
+          )}
+          <button type="button" className="btn btn-lg" disabled={added !== null} onClick={() => addCopy()}>
             <CopyPlus size={18} aria-hidden="true" />
             Add a copy to my decks
           </button>

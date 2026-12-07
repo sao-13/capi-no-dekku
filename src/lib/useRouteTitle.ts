@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { useData } from './store';
 import { pageTitle, setRouteTitle } from './documentTitle';
+import { shareNameHint } from './nameFilter';
 
 const STATIC: Record<string, string | undefined> = {
   '/welcome': 'Welcome',
@@ -10,13 +11,14 @@ const STATIC: Record<string, string | undefined> = {
   '/studio': 'Card studio',
   '/import': 'Card studio',
   '/progress': 'Progress',
-  '/friends': 'Friends',
+  '/friends': 'My Friends',
   '/customize': 'Customizations',
   '/privacy': 'Privacy',
+  '/terms': 'Terms',
 };
 
 export function useRouteTitle() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { decks } = useData();
 
   let title: string;
@@ -26,7 +28,8 @@ export function useRouteTitle() {
     title = pageTitle();
   } else if (matchPath('/share/:token', pathname)) {
     // Never the token: titles end up in history and tab lists.
-    title = pageTitle('Shared deck');
+    const name = shareNameHint(new URLSearchParams(search).get('d'));
+    title = pageTitle(name ? `Shared deck: ${name}` : 'Shared deck');
   } else if (matchPath('/join/:token', pathname)) {
     title = pageTitle('Circle invite');
   } else if (deckMatch && (!session || session.params.mode === 'study' || session.params.mode === 'quiz')) {

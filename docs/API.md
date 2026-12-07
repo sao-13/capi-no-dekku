@@ -341,6 +341,7 @@ writeBackupImages(backup): Promise<{ written; failed }>         // putImage only
 exportBackup(data, { deckId?, today, now }): Promise<{ fileName; text; decks; cards }>
 exportDecks(data, deckId?)                                       // Export buttons: download + toast
 downloadFile(name, blob); cardKey(card); blobToDataUrl(blob); dataUrlToBlob(url); backupFileName(today, deckName?)
+cardImageIds(card): string[]                                      // occlusion image + ![](img:id) pictures; export and writeBackupImages use it
 ```
 `src/lib/textImport.ts` (pure): `detectOptions(text, fileName?)`, `parseText(text, options): { rows, unreadable, extraColumns, anki }`.
 
@@ -348,6 +349,19 @@ Rules:
 - Ids: UUIDs from a backup are kept (re-import is idempotent); others get a new `uid()` through one map (`parentId`, `deckId` follow). A live deck id merges (live name and description kept); a live card id is skipped (`alreadyThere`); a card whose deck is in neither is `unreadable`; a missing parent, or a parent that is itself a sub deck, makes the deck top-level. A card id that is only a tombstone is imported and wins (new `updatedAt`/`progressUpdatedAt = now`).
 - Duplicates: key `type \0 norm(front) \0 norm(back)` (+ `\0 wrong.map(norm).join('\u0001')` for mcq), `norm` = NFC, whitespace runs to one space, trimmed; case-sensitive, markup as written. Text imports check the target deck's own live cards and earlier rows of the same import. Backup imports check new-id cards against the deck's live cards only, so a restore keeps two identical cards that have their own ids. Occlusion cards dedupe by id only.
 - Text cards: `id: uid()`, `createdAt: now + i`, `srs: newSrs(today)`. A new deck is only created when at least one card is new.
+
+### Anki packages
+`src/lib/anki/` (all pure but `importAnki.ts`, which touches `margin-images`):
+```ts
+readAnkiPackage(file: Blob): Promise<AnkiPackage>       // { notetypes, decks: id -> path[], notes, cards (did = odid when set), media: name -> zip entry, readMedia(name) }
+convertAnki(pkg, { newId, max? = 20000 }): AnkiImport  // { decks: { key, name, parentKey? }[], cards: { deckKey, type, front, back, occlusion? }[], images: media name -> image id, skipped: { sounds, images, empty, tooLong, overLimit }, mergedDecks }
+htmlToMarkup(html, { image(src) -> id | null, dropped }): string
+openAnki(file): Promise<OpenedAnki>                      // read + convert, record ids made once; AnkiError 'not-anki' | 'empty' | 'unreadable'
+saveAnkiImages(opened, onProgress): Promise<{ ids, failed, sizes }>   // sizes of occlusion pictures
+ankiBackup(opened, { sizes?, studyPlan? }): Backup      // srs null; without sizes (preview) occlusion cards are counted as they are
+rootIds(opened); discardImages(ids)
+```
+The import is `importData(planBackupImport(data, ankiBackup(opened, { sizes, studyPlan }), { keepProgress: false, ... }))` after `saveAnkiImages`. Pixel occlusion masks become fractions of the saved picture's size; an occlusion card whose picture didn't save is left out (`skipped.records`).
 
 ### Backup file, version 1
 ```jsonc

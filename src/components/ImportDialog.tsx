@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog } from './Dialog';
 import {
@@ -12,12 +12,14 @@ import {
 } from '../lib/importExport';
 import { detectOptions, parseText, TEXT_MAX_BYTES, type CardSep, type TermSep, type UnreadableReason } from '../lib/textImport';
 import { clozeAllRevealed, plainText } from '../lib/markup';
+import { useAccount } from '../lib/auth';
+import type { OpenedAnki } from '../lib/anki/importAnki';
 import { deckPath } from '../lib/deckStats';
 import { plural, todayKey } from '../lib/dates';
 import { importData, useData } from '../lib/store';
 import { showToast } from '../lib/toast';
 import { ding } from '../lib/sound';
-import type { Id, StudyPlan } from '../lib/types';
+import type { Card, Id, StudyPlan } from '../lib/types';
 import './ImportDialog.css';
 
 interface Props {
@@ -93,7 +95,32 @@ function summary(counts: ImportCounts, unreadable: { line: number; reason: Unrea
   return `${parts.join(', ')}.`;
 }
 
-const preview = (text: string, cloze: boolean) => plainText(cloze ? clozeAllRevealed(text) : text);
+const preview = (text: string, cloze: boolean) =>
+  plainText((cloze ? clozeAllRevealed(text) : text).replace(/!\[[^\]\n]*\]\(img:[A-Za-z0-9_-]+\)/g, '[picture]'));
+
+function previewCell(card: Card, side: 'front' | 'back'): string {
+  if (side === 'front' && card.type === 'occlusion') {
+    const head = preview(card.front, false);
+    return `${head ? `${head}\n` : ''}[picture with ${plural(card.occlusion?.masks.length ?? 0, 'hidden part')}]`;
+  }
+  return preview(card[side], card.type === 'cloze');
+}
+
+/** Account sync stops at this many cards (the server's limit). */
+const ACCOUNT_CARD_LIMIT = 20000;
+
+type AnkiModule = typeof import('../lib/anki/importAnki');
+type AnkiState = { status: 'opening'; name: string } | { status: 'ready'; name: string; opened: OpenedAnki; mod: AnkiModule };
+
+function ankiErrorText(err: unknown): string {
+  const reason = (err as { reason?: string } | null)?.reason;
+  if (reason === 'not-anki') return 'This file isn’t an Anki deck. In Anki, choose File › Export and save it as an Anki Deck Package (.apkg).';
+  if (reason === 'empty') return 'This Anki deck has no cards to import.';
+  return 'This Anki deck couldn’t be opened. Try exporting it from Anki again, with “Support older Anki versions” ticked.';
+}
+
+const listNames = (names: string[]) =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 /** A text import into a new deck, waiting for its study plan. */
 export interface PlanRequest {
@@ -108,7 +135,7 @@ interface FormProps {
   /** After importing; defaults to onClose. */
   onDone?: () => void;
   deckId?: Id;
-  /** My decks: a text import into a new deck asks for a study plan first, so its button says Next. */
+  /** My decks: a text import into a new deck, or an Anki deck, asks for a study plan first, so its button says Next. */
   onNext?: (request: PlanRequest) => void;
 }
 
@@ -128,6 +155,18 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
   const [name, setName] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [anki, setAnki] = useState<AnkiState | null>(null);
+  const [saving, setSaving] = useState<{ done: number; total: number } | null>(null);
+  const account = useAccount();
+  /** Pictures saved for the open Anki file; removed again if its cards never go in. */
+  const saved = useRef<{ result: Awaited<ReturnType<AnkiModule['saveAnkiImages']>>; mod: AnkiModule; imported: boolean } | null>(null);
+  const pickToken = useRef(0);
+  const discardSaved = () => {
+    const s = saved.current;
+    saved.current = null;
+    if (s && !s.imported) s.mod.discardImages(s.result.ids);
+  };
+  useEffect(() => discardSaved, []);
 
   const targetDeck = deckId ? data.decks.find((d) => d.id === deckId) : undefined;
   const rawText = source === 'file' ? (file?.text ?? '') : pasted;
@@ -149,7 +188,10 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
     () => (source === 'file' && file && /\.json$/i.test(file.name) ? parseBackup(file.text) : null),
     [source, file],
   );
-  const backup = backupResult?.ok ? backupResult.backup : null;
+  const ankiReady = source === 'file' && anki?.status === 'ready' ? anki : null;
+  const ankiOpening = source === 'file' && anki?.status === 'opening';
+  const ankiPreview = useMemo(() => (ankiReady ? ankiReady.mod.ankiBackup(ankiReady.opened) : null), [ankiReady]);
+  const backup = backupResult?.ok ? backupResult.backup : ankiPreview;
   const backupError = backupResult && !backupResult.ok ? backupResult.message : null;
   const textMode = !backupResult && !pasteTooBig && text.trim() !== '';
 
@@ -173,14 +215,27 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
   const deckOptions = useMemo(() => data.decks.map((d) => ({ id: d.id, label: deckPath(data, d) })), [data]);
 
   async function pickFile(picked: File | undefined) {
+    const token = ++pickToken.current;
     setFile(null);
     setFileError(null);
     setTermSep(null);
     setCardSep(null);
     setName(null);
+    setAnki(null);
+    discardSaved();
     if (!picked) return;
-    if (/\.apkg$/i.test(picked.name)) {
-      setFileError('Anki packages can’t be opened yet. In Anki, export your deck as Notes in Plain Text and import that file.');
+    if (/\.(apkg|colpkg)$/i.test(picked.name)) {
+      // No size limit: the package is read from disk a piece at a time.
+      setAnki({ status: 'opening', name: picked.name });
+      try {
+        const mod = await import('../lib/anki/importAnki');
+        const opened = await mod.openAnki(picked);
+        if (token === pickToken.current) setAnki({ status: 'ready', name: picked.name, opened, mod });
+      } catch (err) {
+        if (token !== pickToken.current) return;
+        setAnki(null);
+        setFileError(ankiErrorText(err));
+      }
       return;
     }
     const isJson = /\.json$/i.test(picked.name);
@@ -200,9 +255,48 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
   const canImport = !!counts && (total > 0 || (!!backup && counts.decks > 0)) && !busy;
   const errorText = fileError ?? backupError;
 
+  /** Topmost Anki decks, in the order the preview lists them. */
+  const ankiRoots = ankiReady ? ankiReady.opened.conv.decks.filter((d) => !d.parentKey) : [];
+
+  async function saveAnkiPictures(ready: Extract<AnkiState, { status: 'ready' }>) {
+    if (saved.current) return saved.current;
+    setBusy(true);
+    setSaving({ done: 0, total: ready.opened.conv.images.size });
+    try {
+      const result = await ready.mod.saveAnkiImages(ready.opened, (done, total) => setSaving({ done, total }));
+      saved.current = { result, mod: ready.mod, imported: false };
+      return saved.current;
+    } finally {
+      setSaving(null);
+      setBusy(false);
+    }
+  }
+
+  function finishAnki(ready: Extract<AnkiState, { status: 'ready' }>, studyPlan?: StudyPlan) {
+    const s = saved.current;
+    if (!s) return;
+    const fullBackup = ready.mod.ankiBackup(ready.opened, { sizes: s.result.sizes, studyPlan });
+    const result = importData(planBackupImport(data, fullBackup, { today: todayKey(), now: Date.now(), keepProgress: false }));
+    s.imported = true;
+    const failed = s.result.failed ? ` ${plural(s.result.failed, 'picture')} couldn’t be saved.` : '';
+    showToast(`Added ${plural(result.cards, 'card')} from Anki.${failed}`, s.result.failed ? { tone: 'error' } : {});
+    if (studyPlan) ding();
+    onDone();
+    const root = ready.mod.rootIds(ready.opened)[0];
+    if (root && result.cards) navigate(`/decks/${root}`);
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!plan || !canImport) return;
+    if (ankiReady) {
+      await saveAnkiPictures(ankiReady);
+      if (onNext) {
+        const ready = ankiReady;
+        onNext({ count: total, deckName: ankiRoots.map((d) => d.name).join(' and '), finish: (studyPlan) => finishAnki(ready, studyPlan) });
+      } else finishAnki(ankiReady);
+      return;
+    }
     if (toNewDeck && !backup && !deckName.trim()) {
       setNameError('Give the new deck a name.');
       document.getElementById(ids.name)?.focus();
@@ -232,7 +326,16 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
   }
 
   const rows = plan?.cards.slice(0, PREVIEW_ROWS) ?? [];
-  const backupDecks = backup?.decks ?? [];
+  const backupDecks = backup && !ankiReady ? backup.decks : [];
+  const ankiCounts = useMemo(() => {
+    const counts = new Map<Id, number>();
+    for (const c of plan?.cards ?? []) counts.set(c.deckId, (counts.get(c.deckId) ?? 0) + 1);
+    return counts;
+  }, [plan]);
+  const conv = ankiReady?.opened.conv;
+  const deckIdOf = (key: string) => ankiReady?.opened.deckIds.get(key) ?? '';
+  const sameName = ankiRoots.filter((r) => data.decks.some((d) => !d.parentId && d.name === r.name)).map((r) => `“${r.name}”`);
+  const overAccount = account.status === 'signed-in' ? data.cards.length + total - ACCOUNT_CARD_LIMIT : 0;
 
   return (
     <form className="dialog-form" onSubmit={submit} noValidate>
@@ -259,13 +362,13 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
             id={ids.file}
             className="input"
             type="file"
-            accept=".json,.txt,.csv,.tsv"
+            accept=".apkg,.colpkg,.json,.txt,.csv,.tsv"
             aria-invalid={errorText ? true : undefined}
             aria-describedby={`${ids.file}-hint${errorText ? ` ${ids.fileError}` : ''}`}
             onChange={(e) => void pickFile(e.target.files?.[0])}
           />
           <p id={`${ids.file}-hint`} className="field-hint">
-            A Capi’s Deck backup (.json), or cards as CSV, TSV or text, such as Anki’s “Notes in Plain Text” export.
+            An Anki deck (.apkg), a Capi’s Deck backup (.json), or cards as CSV, TSV or text.
           </p>
           {errorText && (
             <p id={ids.fileError} className="field-error">
@@ -296,7 +399,43 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
         </div>
       )}
 
-      {backup && (
+      {ankiOpening && (
+        <p className="field-hint" role="status">
+          Opening your Anki deck…
+        </p>
+      )}
+
+      {ankiReady && conv && (
+        <>
+          <div className="field">
+            <span className="field-label">From Anki</span>
+            <ul className="import-decks">
+              {ankiRoots.map((root) => (
+                <li key={root.key}>
+                  <strong>{root.name}</strong>
+                  {(ankiCounts.get(deckIdOf(root.key)) || !conv.decks.some((d) => d.parentKey === root.key)) && (
+                    <span className="muted"> · {plural(ankiCounts.get(deckIdOf(root.key)) ?? 0, 'card')}</span>
+                  )}
+                  {conv.decks.some((d) => d.parentKey === root.key) && (
+                    <ul>
+                      {conv.decks
+                        .filter((d) => d.parentKey === root.key)
+                        .map((d) => (
+                          <li key={d.key}>
+                            {d.name} <span className="muted">· {plural(ankiCounts.get(deckIdOf(d.key)) ?? 0, 'card')}</span>
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {deckId && <p className="field-hint">An Anki deck comes in as its own deck, not into this one.</p>}
+        </>
+      )}
+
+      {backup && !ankiReady && (
         <>
           <p className="field-hint">
             A backup restores decks, cards, card images and study progress; study history, notes and settings aren’t part of it.
@@ -422,7 +561,33 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
       {counts && (
         <div className="field">
           <p role="status">{summary(counts, parsed?.unreadable ?? [], !!backup)}</p>
-          {(parsed?.anki?.mediaDropped || parsed?.extraColumns || backup?.skipped.images) ? (
+          {conv && (
+            <ul className="import-notes">
+              <li>Every card starts as new: your Anki study progress doesn’t come over.</li>
+              {conv.images.size > 0 && (
+                <li>
+                  {plural(conv.images.size, 'picture')} come with the cards. They’re saved in this browser only, so your other devices, and friends you share the deck with, see “Picture isn’t in this browser” instead.
+                </li>
+              )}
+              {conv.skipped.sounds > 0 && <li>{plural(conv.skipped.sounds, 'sound')} left out; sounds aren’t supported yet.</li>}
+              {conv.skipped.images > 0 && <li>{plural(conv.skipped.images, 'picture')} weren’t in the file and are left out.</li>}
+              {conv.mergedDecks > 0 && (
+                <li>
+                  {plural(conv.mergedDecks, 'deeper Anki deck')} {conv.mergedDecks === 1 ? 'goes' : 'go'} into the sub deck above it, since Capi’s Deck has one level of sub decks.
+                </li>
+              )}
+              {conv.skipped.empty > 0 && <li>{plural(conv.skipped.empty, 'card')} with an empty front left out.</li>}
+              {conv.skipped.tooLong > 0 && <li>{plural(conv.skipped.tooLong, 'card')} over 20,000 characters on a side left out.</li>}
+              {conv.skipped.overLimit > 0 && (
+                <li>This deck is big: the first {conv.cards.length.toLocaleString()} cards are imported and {conv.skipped.overLimit.toLocaleString()} more are left out.</li>
+              )}
+              {sameName.length > 0 && <li>You already have {listNames(sameName)}; this adds another deck with the same name.</li>}
+              {overAccount > 0 && (
+                <li>Your account syncs up to {ACCOUNT_CARD_LIMIT.toLocaleString()} cards, so {plural(Math.min(overAccount, total), 'card')} will stay on this device only.</li>
+              )}
+            </ul>
+          )}
+          {(parsed?.anki?.mediaDropped || parsed?.extraColumns || (backup?.skipped.images && !ankiReady)) ? (
             <ul className="import-notes">
               {!!parsed?.anki?.mediaDropped && (
                 <li>{plural(parsed.anki.mediaDropped, 'image or sound', 'images and sounds')} left out; only text is imported.</li>
@@ -446,8 +611,8 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
                 <tbody>
                   {rows.map((c) => (
                     <tr key={c.id}>
-                      <td>{preview(c.front, c.type === 'cloze')}</td>
-                      <td>{preview(c.back, c.type === 'cloze')}</td>
+                      <td>{previewCell(c, 'front')}</td>
+                      <td>{previewCell(c, 'back')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -457,12 +622,25 @@ export function ImportForm({ onClose, onDone = onClose, deckId, onNext }: FormPr
         </div>
       )}
 
+      {saving && (
+        <div className="field" role="status">
+          <p className="field-hint">
+            Saving pictures: {saving.done.toLocaleString()} of {saving.total.toLocaleString()}
+          </p>
+          <div className="progress-track" aria-hidden="true">
+            <div className="progress-fill" style={{ width: `${saving.total ? (saving.done / saving.total) * 100 : 0}%` }} />
+          </div>
+        </div>
+      )}
+
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>
           Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={!canImport}>
-          {onNext && toNewDeck && !backup
+          {saving
+            ? 'Saving pictures…'
+            : onNext && (ankiReady || (toNewDeck && !backup))
             ? 'Next'
             : backup && total === 0 && counts && counts.decks > 0
               ? `Import ${plural(counts.decks, 'deck')}`

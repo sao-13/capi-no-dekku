@@ -2,12 +2,21 @@ import { memo, useMemo, type ReactNode } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { parseMarkup, type MNode } from '../lib/markup';
+import { useImageUrl } from '../lib/images';
 import './RichText.css';
 
 const Math = memo(function Math({ tex, display }: { tex: string; display: boolean }) {
   const html = useMemo(() => katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore' }), [tex, display]);
   return <span className={display ? 'rt-math-display' : 'rt-math'} dangerouslySetInnerHTML={{ __html: html }} />;
 });
+
+/** An image from an Anki import. Images stay in the browser that imported them, so other devices show a note. */
+function CardImage({ id, alt }: { id: string; alt: string }) {
+  const url = useImageUrl(id);
+  if (url === 'missing') return <span className="rt-img-missing">{alt ? `Picture (${alt}) isn’t in this browser` : 'Picture isn’t in this browser'}</span>;
+  if (!url) return <span className="rt-img-loading" aria-hidden="true" />;
+  return <img className="rt-img" src={url} alt={alt} draggable={false} />;
+}
 
 function render(nodes: MNode[], keyPrefix = ''): ReactNode[] {
   return nodes.map((n, i) => {
@@ -47,6 +56,8 @@ function render(nodes: MNode[], keyPrefix = ''): ReactNode[] {
             {render(n.c, key)}
           </span>
         );
+      case 'img':
+        return <CardImage key={key} id={n.id} alt={n.alt} />;
     }
   });
 }

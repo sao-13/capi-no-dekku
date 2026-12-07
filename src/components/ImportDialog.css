@@ -22,6 +22,8 @@
 
 .import-preview table {
   width: 100%;
+  /* Front and Back get half each, so a short column doesn't break words letter by letter. */
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--fs-xs);
 }
@@ -48,4 +50,23 @@
 
 .import-preview tbody tr:last-child td {
   border-bottom: 0;
+}
+
+/* An Anki file's decks, with their sub decks indented under them. */
+.import-decks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+
+.import-decks ul {
+  margin: var(--s-half) 0 0;
+  padding-left: var(--s2);
+  list-style: none;
+}
+
+.import-decks li + li {
+  margin-top: var(--s-half);
 }

@@ -11,6 +11,7 @@ import { newSrs, typeOf } from './srs';
 import type { ParsedRow } from './textImport';
 import type { AppData, Card, CardType, DayKey, Deck, Id, Mask, MaskColor, Occlusion, Srs, StudyPlan } from './types';
 import { readPlan } from './plan';
+import { imageIds } from './markup';
 
 export const BACKUP_FORMAT = 'capis-deck';
 export const BACKUP_VERSION = 1;
@@ -116,6 +117,12 @@ export function dataUrlToBlob(url: string): Blob {
   return new Blob([bytes], { type: `image/${m[1]}` });
 }
 
+/** Every picture a card shows: its occlusion image and the ![](img:...) ones in its text (from Anki imports). */
+export function cardImageIds(card: { occlusion?: Occlusion; front: string; back: string; wrong?: string[] }): string[] {
+  const ids = [card.front, card.back, ...(card.wrong ?? [])].flatMap(imageIds);
+  return card.occlusion ? [card.occlusion.imageId, ...ids] : ids;
+}
+
 function exportCard(card: Card): BackupCard {
   return {
     id: card.id,
@@ -146,9 +153,8 @@ export async function exportBackup(data: AppData, options: { deckId?: Id; today:
   const cards = data.cards.filter((c) => ids.has(c.deckId));
 
   const images: Record<string, string> = {};
-  for (const card of cards) {
-    const imageId = card.occlusion?.imageId;
-    if (!imageId || imageId in images) continue;
+  for (const imageId of cards.flatMap(cardImageIds)) {
+    if (imageId in images) continue;
     try {
       const blob = await getImage(imageId);
       // Missing images are left out; the card still shows "missing", as it does now.
@@ -339,7 +345,7 @@ export function parseBackup(text: string): { ok: true; backup: Backup } | { ok: 
 
 /** Put the backup's images that this browser doesn't have yet. Run before importData so cards never point at nothing. */
 export async function writeBackupImages(backup: Backup): Promise<{ written: number; failed: number }> {
-  const used = new Set(backup.cards.map((c) => c.occlusion?.imageId).filter((id): id is string => !!id));
+  const used = new Set(backup.cards.flatMap(cardImageIds));
   let written = 0;
   let failed = 0;
   for (const [id, url] of Object.entries(backup.images)) {

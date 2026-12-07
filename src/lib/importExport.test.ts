@@ -140,6 +140,21 @@ describe('backup round trip', () => {
     expect(reloaded.getSnapshot().data.cards).toEqual(imported.cards);
   });
 
+  it('carries pictures shown in card text (from Anki imports) both ways', async () => {
+    const first = await load();
+    const deck = first.store.createDeck({ name: 'Anki' });
+    await first.images.putImage('img-text', new Blob([PNG_BYTES], { type: 'image/png' }));
+    first.store.addCard(deck.id, { type: 'basic', front: 'Which cell?', back: 'This one ![cell](img:img-text)' });
+    const exported = await exportAll(first);
+    expect(Object.keys(JSON.parse(exported.text).images)).toEqual(['img-text']);
+
+    const second = await freshBrowser();
+    const { images } = await importBackup(second, exported.text);
+    expect(images).toEqual({ written: 1, failed: 0 });
+    const blob = await second.images.getImage('img-text');
+    expect(new Uint8Array(await blob!.arrayBuffer())).toEqual(PNG_BYTES);
+  });
+
   it('keeps a study plan and the day each item was first met', async () => {
     const first = await load();
     const deck = first.store.createDeck({ name: 'Planned', plan: { style: 'exam', newPerDay: 20, examDate: '2027-03-20', sureness: 'pretty' } });

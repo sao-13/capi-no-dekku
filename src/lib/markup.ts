@@ -5,6 +5,7 @@
  *   **bold**   *italic*   __underline__   ==highlight==
  *   $inline math$   $$display math$$   (LaTeX, rendered with KaTeX; \$ is a literal dollar)
  *   {{c1::hidden text}}   {{c1::hidden text::hint}}   (cloze deletions)
+ *   ![alt](img:<id>)   (an image stored in IndexedDB margin-images, from an Anki import; local to this browser)
  */
 
 export type MNode =
@@ -15,9 +16,13 @@ export type MNode =
   /** A hidden cloze on the question side; shows the hint or an ellipsis. */
   | { t: 'blank'; hint: string }
   /** The asked cloze on the answer side. */
-  | { t: 'reveal'; c: MNode[] };
+  | { t: 'reveal'; c: MNode[] }
+  | { t: 'img'; id: string; alt: string };
+
+const IMAGE = /!\[([^\]\n]*)\]\(img:([A-Za-z0-9_-]{1,64})\)/;
 
 const RULES: [RegExp, (m: RegExpExecArray) => MNode][] = [
+  [new RegExp(`^${IMAGE.source}`), (m) => ({ t: 'img', alt: m[1], id: m[2] })],
   [/^\$\$([\s\S]+?)\$\$/, (m) => ({ t: 'math', v: m[1].trim(), display: true })],
   [/^\$([^$\n]+?)\$/, (m) => ({ t: 'math', v: m[1], display: false })],
   [/^\{\{\?::([^}]*)\}\}/, (m) => ({ t: 'blank', hint: m[1] })],
@@ -29,7 +34,7 @@ const RULES: [RegExp, (m: RegExpExecArray) => MNode][] = [
   [/^\*([^*\n]+?)\*/, (m) => ({ t: 'i', c: parseMarkup(m[1]) })],
 ];
 
-const TRIGGERS = new Set(['$', '{', '*', '_', '=']);
+const TRIGGERS = new Set(['$', '{', '*', '_', '=', '!']);
 
 export function parseMarkup(src: string): MNode[] {
   const out: MNode[] = [];
@@ -77,6 +82,8 @@ export function plainText(src: string): string {
             return n.v;
           case 'blank':
             return n.hint || '…';
+          case 'img':
+            return n.alt;
           default:
             return walk(n.c);
         }
@@ -85,7 +92,12 @@ export function plainText(src: string): string {
   return walk(parseMarkup(src));
 }
 
-export const hasMarkup = (src: string) => /\*|__|==|\$|\{\{c\d/.test(src);
+export const hasMarkup = (src: string) => /\*|__|==|\$|\{\{c\d|!\[/.test(src);
+
+export const imageToken = (id: string, alt = '') => `![${alt.replace(/[\]\n]/g, ' ')}](img:${id})`;
+
+/** Ids of the images a field shows. */
+export const imageIds = (src: string): string[] => [...src.matchAll(new RegExp(IMAGE.source, 'g'))].map((m) => m[2]);
 
 /* Cloze helpers */
 

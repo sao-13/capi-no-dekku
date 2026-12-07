@@ -53,7 +53,7 @@ Signing out removes `margin:account` and the supabase session only. Decks, the o
 `BroadcastChannel('margin:data')`: the store's "changed" message after each IndexedDB write. `navigator.locks` `margin:sync` (one syncing tab at a time) and `BroadcastChannel('margin:sync')` (sync status mirrored to other tabs).
 
 ### IndexedDB `margin-images`
-Occlusion image blobs, `wallpaper:custom`, and `studio:<docId>` (a file open in the Card studio, deleted when its tab is closed). Local only.
+Occlusion image blobs, pictures from Anki imports (keyed by the uid in a card's `![alt](img:<id>)` text; never synced, so other devices show "Picture isn’t in this browser"), `wallpaper:custom`, and `studio:<docId>` (a file open in the Card studio, deleted when its tab is closed). Local only.
 
 ## Supabase (step 4)
 Migrations in `supabase/migrations/` (forward-only, apply in name order). How to apply and test: `docs/SUPABASE_SETUP.md`. RLS is on for every table, including `private.blocked_words`. `anon` has no privileges on any table or function.

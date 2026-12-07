@@ -47,3 +47,38 @@
 .rt-cloze {
   border-bottom: 1px dashed var(--control-border);
 }
+
+.rt-img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: min(50vh, 360px);
+  vertical-align: middle;
+  border-radius: var(--r-control);
+}
+
+.rt-img-loading {
+  display: inline-block;
+  width: var(--s6);
+  height: var(--s4);
+  vertical-align: middle;
+}
+
+.rt-img-missing {
+  display: inline-block;
+  padding: var(--s-half) var(--s1);
+  border: 2px dotted var(--muted);
+  border-radius: var(--r-control);
+  color: var(--muted);
+  font-size: 0.85em;
+  vertical-align: middle;
+}
+
+/* Lists, quiz choices and the editor preview show a smaller picture; the study card shows it full size. */
+.card-row .rt-img,
+.fmt-preview .rt-img {
+  max-height: 96px;
+}
+
+.option-text .rt-img {
+  max-height: 160px;
+}

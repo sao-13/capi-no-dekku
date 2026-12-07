@@ -29,7 +29,7 @@ const BIG_PRACTICE = 50;
 const customStart = (pace: number): StudyPlan => ({ style: 'custom', newPerDay: pace, retention: PLAN_DEFAULTS.retention });
 
 /**
- * My decks: "New deck" and "Import" as one window. A new deck, or a text import into a new deck,
+ * My decks: "New deck" and "Import" as one window. A new deck, a text import into a new deck, or an Anki deck,
  * goes on to pick a study plan; JSON backups and imports into a deck that exists don't ask.
  */
 interface FlowProps {

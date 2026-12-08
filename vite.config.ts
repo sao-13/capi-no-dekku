@@ -53,7 +53,7 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],
           // The numbered CJK font subsets (~4.8 MB) are cached on first use instead (below).
           // The pre-rendered public pages are for first visits and crawlers; offline, index.html serves every route.
-          globIgnores: ['**/og.png', 'welcome/**', 'privacy/**', 'terms/**', '**/og-options/**','**/zen-maru-gothic-[0-9]*', '**/dotgothic16-[0-9]*', ...(supabase ? [] : ['**/supabase-*.js'])],
+          globIgnores: ['**/og.png', 'welcome/**', 'privacy/**', 'terms/**', 'google*.html', '**/og-options/**','**/zen-maru-gothic-[0-9]*', '**/dotgothic16-[0-9]*', ...(supabase ? [] : ['**/supabase-*.js'])],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>
